@@ -20,18 +20,27 @@ MRT3 A2A (big + depth) on PyTorch/CUDA fits into real time on a 4060 Ti:
 | int4 big+depth, all graphs | 28.19 | 29.46 | 29.97 | 31.11 |
 
 The host (WASAPI exclusive, 48 kHz stereo, block 480, MMCSS, SPSC rings) was
-verified with 30-second sessions:
+verified with 30-second sessions and a **full 30-minute session** (2026-12-19,
+quiet machine, SADES WASAPI out 22 / mic 23, lowlatency, queue 4):
 
-- lowlatency, file→output, queue of 3 frames: 30.2 / 33.7 ms, **0 underruns**;
-- lowlatency, microphone→output, queue 4: 30.2 / 34.6 ms, **0 underrun/overrun**;
+- 30-minute session: **0 underrun, 0 overrun, 0 xrun**, p50 27.49 / p95 28.10 /
+  p99 29.32 / max 30.43 ms, no frame above 45 ms, VRAM flat
+  (6.52/6.89 GB start = end), GPU max 64 °C;
+- input latency bounded: oldest mic audio above 3 frames (120 ms) is dropped
+  down to 1 frame, 240 ms discarded in total over 30 min (0.013% of the audio),
+  input backlog p50 30 ms / max 80 ms (was 400/960 ms before the fix);
+- end-to-end estimate: **242 ms** = 27.5 step + 0 in_wait + 150 out_queue +
+  40 algorithmic frame + 12.0 + 12.7 driver; the queue settles at the 4-frame
+  target once the input cap lets the worker run slightly ahead
+  (`--buffer-frames 3` would give ~200 ms);
+- 30 s: file→output queue 3 = 30.2 / 33.7 ms; mic→output queue 4 =
+  30.2 / 34.6 ms, 0 underruns;
 - cable loopback (Realtek WDM-KS out 29 → WASAPI shared mic 25): 21.6 / 21.3 /
-  20.8 ms median over three 15-chirp runs, 15/15, std 0.6–0.8 ms;
-- end-to-end: **171 ms** (mic, measured audio path) / **193 ms** (file,
-  estimate).
+  20.8 ms median over three 15-chirp runs, 15/15, std 0.6-0.8 ms.
 
-Quality mode is marginal on this machine (35–39 ms p50 under background load).
-Next: a 30-minute session, moving the audio path out of Python.
-Implementation and numbers — §6.6, `host/PLAN.md`.
+Quality mode is marginal on this machine (35-39 ms p50 under background load).
+Next: moving the audio path out of Python.
+Implementation and numbers - §6.6, `host/PLAN.md`.
 
 ---
 
@@ -262,23 +271,31 @@ Code in `host/`; details and fresh numbers in `host/PLAN.md`.
 | `host/gpu_log.py` | background `nvidia-smi` CSV logger for the 30-min run (auto-stops) |
 | `host/PLAN.md` | architecture, numbers, conclusions |
 
-Key results (30-second sessions, SADES Dazzle, exclusive):
+Key results (SADES Dazzle, exclusive):
 
 | Configuration | p50 | p95 | underrun |
 |---|---:|---:|---:|
-| lowlatency, wav→output, queue 3 | 30.22 | 33.74 | 0 |
-| lowlatency, mic→output, queue 4 | 30.19 | 34.55 | 0 (0 overrun) |
-| quality, wav→output, queue 2 | 35.66 | 41.75 | 20 ms |
-| quality, wav→output, queue 3 | 37.38 | 42.16 | 150 ms |
+| lowlatency, wav→output, queue 3, 30 s | 30.22 | 33.74 | 0 |
+| lowlatency, mic→output, queue 4, 30 s | 30.19 | 34.55 | 0 (0 overrun) |
+| quality, wav→output, queue 2, 30 s | 35.66 | 41.75 | 20 ms |
+| quality, wav→output, queue 3, 30 s | 37.38 | 42.16 | 150 ms |
+| **lowlatency, mic→output, queue 4, 30 min** | **27.49** | **28.10** | **0 (0 overrun, 0 xrun)** |
 
 - Driver (exclusive, block 480): input 12.0 ms, output 12.7 ms.
-- End-to-end estimate: **171 ms** (mic, audio path replaced by the measured
-  cable loopback 20.8 ms) / **193 ms** (wav, driver pair still reported
-  12.0 + 12.7; 175 ms for the mic with the reported pair), including the queue,
-  one algorithmic frame and the audio path.
+- End-to-end estimate: **171 ms** in 30-second runs (mic, audio path replaced
+  by the measured cable loopback 20.8 ms; queue had not yet reached its target)
+  / **193 ms** (wav, driver pair still reported 12.0 + 12.7), including the
+  queue, one algorithmic frame and the audio path. In the 30-minute run the
+  output queue settles at the 4-frame target and the steady-state estimate is
+  **242 ms** = 27.5 step + 0 in_wait + 150 out_queue + 40 frame + 24.7 driver;
+  `--buffer-frames 3` would bring the queue term to ~110 ms (e2e ~200 ms).
+  The input cap lets the worker run slightly ahead of the microphone, so the
+  output ring now fills to its gate instead of sitting at ~2 frames.
 - Bit-exactness after moving into `engine_rt`: 300 frames, audio maxdiff 0.0,
   tokens 100% (`results/results_host_exact_quality.json`).
-- VRAM 6.48 GB allocated / 6.95 peak reserved, stable for 30 s.
+- VRAM 6.52 GB allocated / 6.89 GB reserved, peak 6.95 GB, **identical at the
+  start and end of the 30-minute run**; GPU peak 64 °C / 90 W over 64 samples
+  (`results/results_host_gpu_30min_20261219_final.csv`), no throttling.
 - Cable loopback (2026-12-19): Realtek WDM-KS out 29 → WASAPI shared mic 25:
   21.6 / 21.3 / 20.8 ms median (std 0.6-0.8, 15/15, best z 31-32,
   `results/results_host_loopback.json` + `results_host_loopback_runs.json`); end-to-end mic = 30.19 + 0 + 80 + 40 +
@@ -311,23 +328,26 @@ of `.ps1` because this machine blocks scripts (`ExecutionPolicy`).
 
 What remains from the §6.4 criteria:
 
-1. 30 minutes: two runs so far (2026-12-19, SADES WASAPI out/in, lowlatency,
-   block 480, buffer 4):
+1. 30 minutes: **done** - three runs on 2026-12-19 (SADES WASAPI out/in,
+   lowlatency, block 480, buffer 4). The final quiet run closes the criterion:
    - 19:02 run, machine busy (browser, Chrome install, Google Updater/BITS):
      590 ms underrun in 20 starvation events (19 x 10 ms + one 400 ms worker
      stall), 0 overrun, p50 29.1 / p95 32.8, VRAM flat
      (`results_host_live_lowlatency_wasapi_20261219_190254.json`).
    - 20:07 run, quiet machine: **0 underrun, 0 overrun, 0 xrun**,
-     p50 27.45 / p95 28.06 / p99 29.28 / max 88.33, 1 frame >45 ms, VRAM flat
-     6.52/6.89 GB, GPU max 62 C / 90 W (64-sample log in
-     `results/results_host_gpu_30min_20261219.csv`). **Caveat:** input ring
-     backlog random-walked to 400 ms median (960 ms max), `in_wait_ms` 360,
-     e2e estimate 602 ms - the output-gated worker never drains old mic audio.
-     Fixed in `6f59956`: `--max-in-lag-frames 3` (default) drops oldest mic
-     audio above 3 frames (120 ms) down to 1 frame, counted as
-     `in_drop_frames`; tested with `--debug-stall-ms 600`: dropped 560 ms,
-     input fill back to 1 frame, e2e 154.5 ms. **Need a final 30-min run with
-     the fix** to confirm 0 underrun + e2e ~171-174 ms + 0 (or small) drops.
+     p50 27.45 / p95 28.06 / p99 29.28 / max 88.33, 1 frame >45 ms, VRAM flat.
+     **Caveat:** input ring backlog random-walked to 400 ms median (960 ms
+     max), `in_wait_ms` 360, e2e estimate 602 ms - the output-gated worker
+     never drained old mic audio. Fixed in `6f59956`.
+   - **23:19 run, quiet machine, with the input-lag fix:** **0 underrun,
+     0 overrun, 0 xrun**, p50 27.49 / p95 28.10 / p99 29.32 / **max 30.43 ms,
+     0 frames >45 ms**, 45 044 steps, wall 30.14 min; input backlog p50 30 ms
+     (1441 frames), max 80 ms, `in_wait_ms` 0; `in_drop_frames` 11 520 = 240 ms
+     total (6 frames, 0.013% of the session); VRAM 6.52/6.89 GB start = end;
+     e2e 242 ms (`results_host_live_lowlatency_wasapi_20261219_231944.json`,
+     GPU log `results/results_host_gpu_30min_20261219_final.csv`, max 64 °C).
+     Remaining latency is the 150 ms output queue (4-frame target), not jitter:
+     `--buffer-frames 3` would give ~200 ms at ~90 ms of slack.
 2. ~~Loopback~~: measured 2026-12-19 — Realtek WDM-KS out 29 → WASAPI shared
    mic 25, 21.6 / 21.3 / 20.8 ms median over three 15-chirp runs (std 0.6–0.8,
    15/15, peaks -11…-17 dBFS, best z 31-32); `results/results_host_loopback.json`,
@@ -336,8 +356,8 @@ three-run summary `results/results_host_loopback_runs.json`.
    "aligned" number was dropped (PortAudio v19.7.0 `inputBufferAdcTime` bug).
 3. p95 ≤ 38 ms: lowlatency yes (27.5–34.6 ms across 30 s and 30 min runs),
    quality no (42–46 with background).
-4. VRAM: verified flat over 30 min in both runs (6.52/6.89 GB start = end,
-   peak 6.95 GB); GPU peak 62 C, no thermal throttling.
+4. VRAM: verified flat over 30 min in all three runs (6.52/6.89 GB start = end,
+   peak 6.95 GB); GPU peak 62–64 °C, no thermal throttling.
 5. One command: yes, `live`.
 
 Practical conclusion: **the product mode on this machine is lowlatency**; quality
@@ -382,12 +402,21 @@ requires moving the audio path out of Python (the GIL on 10-ms callbacks).
 - Device indices move after a reboot (2026-12-19: Realtek WDM-KS 29 out, 30 line
   in, 31 mic in, 32 headphones; WASAPI 25 "Realtek(R) Audio" mic): always
   `list --all` or pass names.
-- With a live microphone `--buffer-frames` is only an upper bound: the worker is
-  paced by the input (1920 samples strictly every 40 ms), and the queue settles
-  at prime minus what the driver takes at start. With file input the queue
-  reaches the target.
+- With a live microphone the output queue does **not** stay at ~2 frames: the
+  input-lag cap (default `--max-in-lag-frames 3`) makes the worker run slightly
+  ahead whenever it discards old mic audio, so over a long session the output
+  ring climbs to its gate `buffer_frames * 40 ms` (7200 frames = 150 ms at
+  buffer 4) and stays there. That queue, not jitter, dominates the steady-state
+  end-to-end estimate; use `--buffer-frames 3` for ~110 ms if the extra slack is
+  not needed. In 30-second runs the queue has not converged yet (80-100 ms),
+  which is why short and 30-minute e2e numbers differ (171 vs 242 ms).
 - `SampleRing.available()` is in frames; divide by `FRAME` (1920) for 40-ms
   blocks, not by 48000.
+- A 30-second session does not reveal the input-latency random walk: over 30
+  min the mic ring reached 400 ms median / 960 ms max and output pacing never
+  drained it (602 ms e2e with 0 underruns). Always validate latency on a
+  30-minute run and read `in_fill_frames` and `in_drop_frames` from the JSON,
+  not just the underrun counter.
 - The first run after idle: the GPU sits at 210 MHz, p50 is off by +5–7 ms; warm
   up with 100 frames (`WARM`) and do not measure under background load.
 - `verify_exact.py`: do not reuse the name `m` for the minimum of lengths — in

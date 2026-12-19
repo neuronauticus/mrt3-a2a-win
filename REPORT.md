@@ -17,10 +17,11 @@ bf16 does not keep up (18.8 fps; an earlier run on torch 2.11 gave 56.6/58.1 ms,
 17.7 fps).
 
 A minimal Windows host was also verified on a live driver (WASAPI exclusive,
-SADES Dazzle): lowlatency mode — 30.2 ms p50 / 33.7 ms p95, **0 underruns in
-30 s**. End-to-end: **171 ms** on the microphone path (the driver pair is
-replaced by a measured cable loopback: 20.8–21.6 ms round trip) and 193 ms
-estimate for file input. Details in §6.
+SADES Dazzle): lowlatency mode - **27.5 ms p50 / 28.1 ms p95 over a full
+30-minute session, 0 underruns/overruns**, VRAM flat. End-to-end: **242 ms** on
+the microphone path in steady state (150 ms of it is the output queue; 30-second
+runs read 171 ms before the queue fills), and the input latency is explicitly
+bounded by discarding mic audio older than 120 ms. Details in §6.
 
 Key conclusions:
 
@@ -164,12 +165,13 @@ Teacher-forced on 40 frames of real audio, compared with bf16:
 
 Measurements (SADES Dazzle, exclusive, 48 kHz stereo, block 480):
 
-| Configuration | p50 | p95 | underruns in 30 s |
+| Configuration | p50 | p95 | underruns |
 |---|---:|---:|---:|
-| lowlatency, wav→output, queue 3 | 30.2 | 33.7 | 0 |
-| lowlatency, mic→output, queue 4 | 30.2 | 34.6 | 0 (0 overrun) |
-| quality, wav→output, queue 2 | 35.7 | 41.8 | 20 ms |
-| quality, wav→output, queue 3 | 37.4 | 42.2 | 150 ms |
+| lowlatency, wav→output, queue 3, 30 s | 30.2 | 33.7 | 0 |
+| lowlatency, mic→output, queue 4, 30 s | 30.2 | 34.6 | 0 (0 overrun) |
+| quality, wav→output, queue 2, 30 s | 35.7 | 41.8 | 20 ms |
+| quality, wav→output, queue 3, 30 s | 37.4 | 42.2 | 150 ms |
+| **lowlatency, mic→output, queue 4, 30 min** | **27.5** | **28.1** | **0 (0 overrun, 0 xrun)** |
 
 - Driver (reported, exclusive, separate streams): input 12.0 ms, output 12.7 ms
   (a duplex `sd.Stream` on this endpoint pair gave 24/34 ms).
@@ -180,17 +182,24 @@ Measurements (SADES Dazzle, exclusive, 48 kHz stereo, block 480):
   `results/results_host_loopback_runs.json`). The tool measures callback-to-callback
   wall time, which is exactly the quantity that replaces `driver_in +
   driver_out` in the estimate.
-- End-to-end: **171 ms** (microphone) = 30.19 step + 0 in_wait + 80 out_queue +
-  40 algorithmic frame + 20.8 measured loopback (175 ms if quoted with the
-  reported 12.0 + 12.7 driver pair instead); **193 ms** (file) = the same
-  terms with 110 ms queue and the 12.7 ms output driver estimate. Caveat: the
-  loopback measures Realtek, the live session ran on SADES — same magnitude,
-  different driver.
+- End-to-end: **242 ms** in the 30-minute session (microphone, lowlatency,
+  queue 4) = 27.5 step + 0 in_wait + 150 out_queue + 40 algorithmic frame +
+  24.7 driver (12.0 + 12.7). Thirty-second runs read **171 ms** before the
+  output queue fills to its 4-frame target; file input with queue 3 gives
+  **193 ms**. The input-lag cap keeps the mic backlog at 30 ms median / 80 ms
+  max, at the cost of 240 ms of discarded audio over 30 min (0.013%).
+  `--buffer-frames 3` would cut the queue term to ~110 ms (e2e ~200 ms) with
+  ~90 ms of slack.
 - Quality mode is marginal on this machine: the GIL on 10-ms PortAudio callbacks
-  under background load raises p50 to 36–39 ms. **Lowlatency is the working
-  configuration**, with ~6–9 ms of headroom to the deadline.
-- Not verified: a 30-minute session (30 s so far) and thermal throttling during
-  it.
+  under background load raises p50 to 36-39 ms. **Lowlatency is the working
+  configuration**, with ~10-12 ms of headroom to the deadline in the 30-min run.
+- 30-minute session verified: 0 underrun/overrun/xrun, p50 27.49 / p95 28.10 /
+  p99 29.32 / max 30.43 ms, no frame above 45 ms; VRAM 6.52/6.89 GB start =
+  end, peak 6.95 GB; GPU peak 64 °C / 90 W over 64 samples
+  (`results/results_host_live_lowlatency_wasapi_20261219_231944.json`,
+  `results/results_host_gpu_30min_20261219_final.csv`). A first run on a busy
+  machine produced 590 ms of underrun in 20 events - the quiet-machine
+  condition is part of the result.
 - **Latency** ~100–120 ms algorithmically + buffers and measured audio path =
   171–193 ms; this is accompaniment, not playing in unison.
 - Method note: the loopback first used PortAudio's WASAPI timestamps ("aligned
@@ -207,9 +216,10 @@ Measurements (SADES Dazzle, exclusive, 48 kHz stereo, block 480):
 
 ## 7. Plan
 
-1. ~~Minimal Windows host + real audio driver~~ — done: 30-second sessions,
-   0 underruns in lowlatency; ~~cable loopback~~ — done: 20.8–21.6 ms, 15/15
-   chirps. Remaining: a 30-minute session.
+1. ~~Minimal Windows host + real audio driver~~ - done: 30-second sessions and
+   a 30-minute session with 0 underruns in lowlatency; ~~cable loopback~~ -
+   done: 20.8-21.6 ms, 15/15 chirps; ~~30-minute stability~~ - done: VRAM flat,
+   64 °C, 0 underruns/overruns/xruns.
 2. Move the audio path out of Python (C++/Rust host) — bring quality mode back
    into budget and remove the GIL jitter.
 3. GPTQ/AWQ for big/depth; repeat teacher-forced and blind listening.
@@ -227,8 +237,9 @@ Measurements (SADES Dazzle, exclusive, 48 kHz stereo, block 480):
   `results/results_stages_int4_allgraph_prof.json`,
   `results/results_stages_int4_allgraph_depthq_prof.json`.
 - `results/results_host_exact_quality.json`, `results/results_host_live_*.json`,
-  `results/results_host_loopback.json`, `results/results_host_loopback_runs.json` — exactness, the host's live sessions
-  and the cable-loopback runs.
+  `results/results_host_loopback.json`, `results/results_host_loopback_runs.json`,
+  `results/results_host_gpu_30min_20261219*.csv` - exactness, the host's live
+  sessions, the cable-loopback runs and GPU telemetry.
 - `audio/out_bf16.wav`, `audio/out_int4_allgraph.wav`,
   `audio/out_int4_allgraph_depthq.wav`, `audio/input.wav`.
 - Logs: `logs/probe_int4*.log`, `logs/host_verify_exact.log`.

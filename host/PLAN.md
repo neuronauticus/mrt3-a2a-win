@@ -77,6 +77,7 @@ block 480 (10 ms). 30 seconds per run, 770+ steps. The machine is **noisy**
 | lowlatency | wav | 3 (after refactor) | 30.22 | 33.74 | 43.89 | 48.48 | **0** |
 | lowlatency | mic | 3 (duplex) | 29.88 | 33.46 | 44.60 | 50.67 | 1440 (30 ms, once) |
 | **lowlatency** | **mic** | **4 (separate streams)** | **30.19** | **34.55** | **41.97** | **46.44** | **0 / 0 overrun** |
+| **lowlatency, 30 min** | **mic** | **4 (separate streams)** | **27.49** | **28.10** | **29.32** | **30.43** | **0 / 0 overrun / 0 xrun** |
 
 Driver (exclusive, block 480, separate streams): input **12.0 ms**,
 output **12.7 ms**. The duplex stream before the refactor reported 24/34 ms —
@@ -113,36 +114,55 @@ frame processing           30.2 ms
 =                         192.9 ms
 ```
 
-Microphone→output, lowlatency, prime 4:
+Microphone→output, lowlatency, prime 4 (30-second run):
 
 ```
 frame processing           30.2 ms
 + in_wait                   0.0 ms
 + output queue (2×40)      80.0 ms
 + model (1 frame)          40.0 ms
-+ measured audio path      20.8 ms   (cable loopback 20.8–21.6 ms, Realtek)
++ measured audio path      20.8 ms   (cable loopback 20.8-21.6 ms, Realtek)
 =                         171.0 ms
 (174.9 ms if quoted with the reported SADES pair 12.0 + 12.7 = 24.7 ms)
 ```
 
+Microphone→output, lowlatency, queue 4, **30-minute steady state**:
+
+```
+frame processing           27.5 ms
++ in_wait                   0.0 ms
++ output queue (3.75×40)  150.0 ms
++ model (1 frame)          40.0 ms
++ driver pair              24.7 ms   (12.0 in + 12.7 out)
+=                         242.2 ms
+```
+
 Caveat: the loopback measured the Realtek path (WDM-KS out + WASAPI shared
-mic), while the live session ran on SADES (WASAPI exclusive) — same magnitude,
+mic), while the live session ran on SADES (WASAPI exclusive) - same magnitude,
 different driver.
 
 With file input the output queue really reaches `--buffer-frames` (the producer
-is faster than real time). With a live microphone the worker is paced by the
-input (1920 samples arrive strictly every 40 ms), so after start-up the queue
-settles where `prime` put it, minus what the driver takes when it opens:
-prime 4 → ~2 frames. This is not a bug but the physics of real-time input; for a
-larger buffer with a microphone, increase `prime`.
+is faster than real time). With a live microphone the queue starts around
+`prime` minus what the driver takes at open (~2 frames, 80 ms), but the
+input-lag cap changes the steady state: every time old mic audio is discarded
+the worker runs slightly ahead, so over 30 minutes the output ring climbs to its
+gate `buffer_frames × 40 ms` (3.75 frames = 150 ms) and stays there. The
+30-second runs never reach it, which is why they read 171 ms and the 30-minute
+run reads 242 ms. `--buffer-frames 3` moves the gate to ~110 ms (e2e ~200 ms)
+with ~90 ms of slack against a 30.4 ms worst frame. The cap itself discarded
+240 ms of mic audio in 30 minutes (6 frames, 0.013%) and kept the input backlog
+at 30 ms median / 80 ms max instead of the unbounded random walk.
 
 ## 5. Conclusions
 
-1. **The host works**: WASAPI exclusive, MMCSS, SPSC rings, 30-second sessions,
-   measured underruns, zero allocations in the callback.
+1. **The host works**: WASAPI exclusive, MMCSS, SPSC rings, 30-second and
+   30-minute sessions, measured underruns, zero allocations in the callback.
 2. **Bit-exactness is preserved**: 0.0 maxdiff, 100% tokens.
 3. **Low-latency mode is the working configuration**: 30.2/33.7 ms (wav) and
-   30.2/34.6 ms (mic), 0 underruns in 30 s, ~6–9 ms of headroom to the deadline.
+   30.2/34.6 ms (mic) in 30 s; **27.5/28.1 ms p50/p95 over 30 min with
+   0 underruns/overruns/xruns**, worst frame 30.4 ms, ~10-12 ms of headroom.
+   The steady-state e2e is 242 ms, of which 150 ms is the deliberate 4-frame
+   output queue.
 4. **Quality mode is marginal on this machine**: headless 33.4 ms, but with a
    live driver and background load p50 is 36–39 ms, p95 above 40. The cause is
    not the model but the GIL/scheduler: every 10-ms PortAudio callback enters
@@ -155,9 +175,13 @@ larger buffer with a microphone, increase `prime`.
 
 ## 6. Next
 
-1. ~~**Cable loopback**~~ → done 2026-12-19: 20.8–21.6 ms round trip, 15/15
-   chirps on Realtek; end-to-end mic = 171 ms.
-2. **30–60 minute session** + thermal throttling + VRAM growth (currently 30 s).
+1. ~~**Cable loopback**~~ → done 2026-12-19: 20.8-21.6 ms round trip, 15/15
+   chirps on Realtek.
+2. ~~**30-60 minute session + thermal throttling + VRAM growth**~~ → done
+   2026-12-19: 30 min quiet, 0 underruns/overruns/xruns, VRAM flat 6.52/6.89 GB,
+   GPU peak 64 °C / 90 W; input lag capped at 3 frames (240 ms dropped total).
+   Also needs a quiet machine: a concurrent browser/install run gave 590 ms of
+   underrun.
 3. **Remove Python from the audio path**: a C++/Rust host or a C extension for
    the rings; this removes the GIL jitter and brings quality mode back into
    budget.

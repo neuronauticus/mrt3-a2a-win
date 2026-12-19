@@ -1,0 +1,65 @@
+{
+  "steps": {
+    "n": 45044,
+    "mean": 27.6,
+    "p50": 27.49,
+    "p95": 28.1,
+    "p99": 29.32,
+    "max": 30.43,
+    "over45": 0
+  },
+  "in_fill_frames": {
+    "n": 45044,
+    "mean": 1621.88,
+    "p50": 1441.0,
+    "p95": 3841.0,
+    "p99": 3841.0,
+    "max": 3841.0,
+    "over45": 35161
+  },
+  "out_fill_frames": {
+    "n": 45044,
+    "mean": 6735.7,
+    "p50": 7200.0,
+    "p95": 7200.0,
+    "p99": 7200.0,
+    "max": 7200.0,
+    "over45": 45044
+  },
+  "underrun_frames": 0,
+  "overrun_frames": 0,
+  "xrun_events": 0,
+  "in_drop_frames": 11520,
+  "callback_blocks": 360188,
+  "callback_max_ms": 62.96,
+  "wall_seconds": 1808.7,
+  "realtime_ratio": 0.6873,
+  "samplerate": 48000,
+  "vram_start": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "vram_end": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "estimate": {
+    "step_p50_ms": 27.49,
+    "in_wait_ms": 0.0,
+    "out_queue_ms": 150.0,
+    "algorithmic_ms": 40.0,
+    "driver_in_ms": 12.0,
+    "driver_out_ms": 12.7,
+    "end_to_end_ms": 242.2
+  },
+  "devices": {
+    "out": "22:Динамики (SADES Dazzle) [Windows WASAPI]",
+    "in": "23:Microphone (SADES Dazzle) [Windows WASAPI]"
+  },
+  "mode": "lowlatency",
+  "blocksize": 480,
+  "buffer_frames": 4,
+  "cpu_load_pct": 0.0
+}
