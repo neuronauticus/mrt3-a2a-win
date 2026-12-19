@@ -290,18 +290,23 @@ $py = "%USERPROFILE%\Documents\Default Project\mrt3-probe-cu130\.venv\Scripts\py
 $env:PYTHONPATH = "%USERPROFILE%\Documents\Default Project\mrt3-probe"
 
 & $py -m host.app list --all
-& $py -m host.app live --out 22 --input-wav audio\input.wav --seconds 30 `
+& $py -m host.app live --out 24 --in 26 --mode lowlatency `  # 30-min run (lowlatency)
+      --blocksize 480 --buffer-frames 4 --seconds 1800
+& $py -m host.app live --out 24 --input-wav audio\input.wav --seconds 30 `
       --mode lowlatency --blocksize 480 --buffer-frames 3
-& $py -m host.app live --out 22 --in 23 --seconds 30 `
-      --mode lowlatency --blocksize 480 --buffer-frames 4
 & $py -m host.verify_exact --frames 300 --warm 100
 & $py -m host.app latency --out 29 --in 25 --seconds 15 --shared   # cable, WASAPI mic
 & $py -m host.app latency --out 29 --in 30 --seconds 15           # cable, WDM-KS line in
 ```
 
+(Indices on 2026-12-19: SADES WASAPI out 24, mic 26; check `list --all` before
+each run, they shift after a reboot.)
+
 What remains from the §6.4 criteria:
 
-1. 30 minutes: only 30 s so far; 0 underruns achieved in lowlatency.
+1. 30 minutes: only 30 s so far; 0 underruns achieved in lowlatency. Run the
+   command above; the result JSON now records `vram_start` / `vram_end`. Keep
+   the machine awake and log `nvidia-smi` in parallel for thermals/VRAM.
 2. ~~Loopback~~: measured 2026-12-19 — Realtek WDM-KS out 29 → WASAPI shared
    mic 25, 21.6 / 21.3 / 20.8 ms median over three 15-chirp runs (std 0.6–0.8,
    15/15, peaks -11…-17 dBFS, best z 31-32); `results/results_host_loopback.json`,
