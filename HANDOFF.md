@@ -259,7 +259,7 @@ Code in `host/`; details and fresh numbers in `host/PLAN.md`.
 | `host/verify_exact.py` | bit-exactness proof against eager |
 | `host/LOOPBACK.md` | cable loopback: wiring, settings, reading the numbers |
 | `host/loopback.ps1` | wrapper: `.\host\loopback.ps1` (= `-Out 29 -In 25 -Shared`) |
-| `host/gpu_log.ps1` | background `nvidia-smi` CSV logger for the 30-min run (auto-stops) |
+| `host/gpu_log.py` | background `nvidia-smi` CSV logger for the 30-min run (auto-stops) |
 | `host/PLAN.md` | architecture, numbers, conclusions |
 
 Key results (30-second sessions, SADES Dazzle, exclusive):
@@ -305,8 +305,9 @@ SADES WASAPI out 22, mic 23; the WASAPI Realtek(R) Audio microphone endpoint
 disappeared with the cable, which shifted everything by -2. Check `list --all`
 before each run; indices shift after a reboot or a jack change.)
 
-GPU telemetry helper: `.\host\gpu_log.ps1` (default 32 min every 30 s ->
-`logs\gpu_30min.csv`; auto-stops; file streams while running).
+GPU telemetry helper: `& $py -m host.gpu_log` (default 32 min every 30 s ->
+`logs\gpu_30min.csv`; auto-stops; file streams while running). Python instead
+of `.ps1` because this machine blocks scripts (`ExecutionPolicy`).
 
 What remains from the §6.4 criteria:
 
