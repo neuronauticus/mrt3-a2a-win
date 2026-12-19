@@ -24,11 +24,13 @@ verified with 30-second sessions:
 
 - lowlatency, file→output, queue of 3 frames: 30.2 / 33.7 ms, **0 underruns**;
 - lowlatency, microphone→output, queue 4: 30.2 / 34.6 ms, **0 underrun/overrun**;
-- end-to-end estimate: **175 ms** (mic) / **193 ms** (file), drivers included.
+- cable loopback (Realtek WDM-KS out 29 → WASAPI shared mic 25): 21.6 / 21.3 /
+  20.8 ms median over three 15-chirp runs, 15/15, std 0.6–0.8 ms;
+- end-to-end: **171 ms** (mic, measured audio path) / **193 ms** (file,
+  estimate).
 
 Quality mode is marginal on this machine (35–39 ms p50 under background load).
-Next: cable loopback (`host/LOOPBACK.md`: `.\host\loopback.ps1`), a 30-minute
-session, moving the audio path out of Python.
+Next: a 30-minute session, moving the audio path out of Python.
 Implementation and numbers — §6.6, `host/PLAN.md`.
 
 ---
@@ -256,7 +258,7 @@ Code in `host/`; details and fresh numbers in `host/PLAN.md`.
 | `host/app.py` | CLI `list/render/live/latency`; primes the queue before start |
 | `host/verify_exact.py` | bit-exactness proof against eager |
 | `host/LOOPBACK.md` | cable loopback: wiring, settings, reading the numbers |
-| `host/loopback.ps1` | wrapper: `.\host\loopback.ps1 -Out 26 -In 27` |
+| `host/loopback.ps1` | wrapper: `.\host\loopback.ps1` (= `-Out 29 -In 25 -Shared`) |
 | `host/PLAN.md` | architecture, numbers, conclusions |
 
 Key results (30-second sessions, SADES Dazzle, exclusive):
@@ -269,11 +271,17 @@ Key results (30-second sessions, SADES Dazzle, exclusive):
 | quality, wav→output, queue 3 | 37.38 | 42.16 | 150 ms |
 
 - Driver (exclusive, block 480): input 12.0 ms, output 12.7 ms.
-- End-to-end estimate: **175 ms** (mic) / **193 ms** (wav), including the queue,
-  one algorithmic frame and the drivers.
+- End-to-end estimate: **171 ms** (mic, audio path replaced by the measured
+  cable loopback 20.8 ms) / **193 ms** (wav, driver pair still reported
+  12.0 + 12.7; 175 ms for the mic with the reported pair), including the queue,
+  one algorithmic frame and the audio path.
 - Bit-exactness after moving into `engine_rt`: 300 frames, audio maxdiff 0.0,
   tokens 100% (`results/results_host_exact_quality.json`).
 - VRAM 6.48 GB allocated / 6.95 peak reserved, stable for 30 s.
+- Cable loopback (2026-12-19): Realtek WDM-KS out 29 → WASAPI shared mic 25:
+  21.6 / 21.3 / 20.8 ms median (std 0.6-0.8, 15/15, best z 31-32,
+  `results/results_host_loopback.json` + `results_host_loopback_runs.json`); end-to-end mic = 30.19 + 0 + 80 + 40 +
+  20.8 = **171 ms**; file stays 193 ms (estimate).
 
 Commands:
 
@@ -294,10 +302,12 @@ $env:PYTHONPATH = "%USERPROFILE%\Documents\Default Project\mrt3-probe"
 What remains from the §6.4 criteria:
 
 1. 30 minutes: only 30 s so far; 0 underruns achieved in lowlatency.
-2. Loopback: cable connected 2026-12-19. The tool now measures callback-to-
-   callback wall time; Realtek measured 21.1 ms median (std 0.6, 10/10, z 27.8)
-   at -71.7 dBFS. Next: raise the mic level to -20…-6 dBFS and record a clean
-   final run in `results/results_host_loopback.json`. See `host/LOOPBACK.md`.
+2. ~~Loopback~~: measured 2026-12-19 — Realtek WDM-KS out 29 → WASAPI shared
+   mic 25, 21.6 / 21.3 / 20.8 ms median over three 15-chirp runs (std 0.6–0.8,
+   15/15, peaks -11…-17 dBFS, best z 31-32); `results/results_host_loopback.json`,
+three-run summary `results/results_host_loopback_runs.json`.
+   The tool measures callback-to-callback wall time; the earlier timestamp
+   "aligned" number was dropped (PortAudio v19.7.0 `inputBufferAdcTime` bug).
 3. p95 ≤ 38 ms: lowlatency yes (33.7–34.6), quality no (42–46 with background).
 4. VRAM: stable for 30 s, 30 minutes not verified.
 5. One command: yes, `live`.

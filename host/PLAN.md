@@ -82,12 +82,22 @@ Driver (exclusive, block 480, separate streams): input **12.0 ms**,
 output **12.7 ms**. The duplex stream before the refactor reported 24/34 ms —
 which is why it was replaced.
 
-The physical loopback (click → microphone) did not work: the SADES microphone
-cannot hear this output (headphones/isolation). The cable harness is ready:
-`latency` sends an 8 ms chirp 2→10 kHz and finds it on the input with a matched
-filter; it reports two numbers (the raw sample index and the start-skew
-corrected one). Verified with the `--simulate-ms 100` self-test: raw 100.0 ms,
-aligned 129.6 ms, z 25–28, 5/5 chirps. Wiring and reading the numbers —
+The SADES headset cannot be used for loopback (no analog jacks). The cable
+test ran on the onboard Realtek (2026-12-19): 3.5 mm AUX from Line Out to the
+mic jack, output `29: Speakers (Realtek HD Audio output) [WDM-KS]` (driver
+10.7 ms), input `25: Микрофон (Realtek(R) Audio) [WASAPI]` opened `--shared`
+(reported 22.0 ms; exclusive capture on that endpoint returned only noise
+bursts and no chirp). The harness sends an 8 ms chirp 2→10 kHz and detects it
+with a normalized matched filter; the round trip is measured with
+`perf_counter()` from the output callback that hands over the chirp block to
+the input callback that delivers it back (the PortAudio v19.7.0 WASAPI
+`inputBufferAdcTime` is `currentTime + pending` and unusable for timing).
+
+Three runs of 15 chirps: median **21.6 / 21.3 / 20.8 ms**, mean 20.97–21.8,
+std 0.6-0.8, 15/15 detected, best z 31-32, input peak -11…-17 dBFS
+(`results/results_host_loopback.json` last run, summary
+`results/results_host_loopback_runs.json`; self-test `--simulate-ms 100`
+still gives exactly 100.0 ms). Wiring and reading the numbers —
 `host/LOOPBACK.md`.
 
 ### End-to-end latency
@@ -107,12 +117,17 @@ Microphone→output, lowlatency, prime 4:
 
 ```
 frame processing           30.2 ms
++ in_wait                   0.0 ms
 + output queue (2×40)      80.0 ms
 + model (1 frame)          40.0 ms
-+ input driver             12.0 ms
-+ output driver            12.7 ms
-=                         174.9 ms
++ measured audio path      20.8 ms   (cable loopback 20.8–21.6 ms, Realtek)
+=                         171.0 ms
+(174.9 ms if quoted with the reported SADES pair 12.0 + 12.7 = 24.7 ms)
 ```
+
+Caveat: the loopback measured the Realtek path (WDM-KS out + WASAPI shared
+mic), while the live session ran on SADES (WASAPI exclusive) — same magnitude,
+different driver.
 
 With file input the output queue really reaches `--buffer-frames` (the producer
 is faster than real time). With a live microphone the worker is paced by the
@@ -140,8 +155,8 @@ larger buffer with a microphone, increase `prime`.
 
 ## 6. Next
 
-1. **Cable loopback** → measure the real round trip and compare it with the
-   estimate.
+1. ~~**Cable loopback**~~ → done 2026-12-19: 20.8–21.6 ms round trip, 15/15
+   chirps on Realtek; end-to-end mic = 171 ms.
 2. **30–60 minute session** + thermal throttling + VRAM growth (currently 30 s).
 3. **Remove Python from the audio path**: a C++/Rust host or a C extension for
    the rings; this removes the GIL jitter and brings quality mode back into

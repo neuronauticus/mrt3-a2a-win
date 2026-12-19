@@ -5,8 +5,8 @@
   python -m host.app live --out 20 --in 23 --seconds 60
   python -m host.app live --out 20 --input-wav audio/input.wav --seconds 60   (no mic)
   python -m host.app live --null --input-wav audio/input.wav --seconds 30     (no driver)
-  python -m host.app latency --out 26 --in 27 --seconds 15   (cable loopback)
-  python -m host.app latency --out 21 --in 23 --simulate-ms 100  (self-test)
+  python -m host.app latency --out 29 --in 25 --seconds 15 --shared (cable loopback)
+  python -m host.app latency --out 29 --in 25 --shared --simulate-ms 100 (self-test)
 """
 from __future__ import annotations
 

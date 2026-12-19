@@ -5,8 +5,9 @@ runs in real time on consumer Ada hardware: W4A16 weight quantization
 (`_weight_int4pack_mm`, group size 32) plus CUDA graphs on all three stages
 (encoder / LM / decoder). Measured 34 ms p50 (quality mode) and 28 ms p50
 (low-latency mode) per 40 ms frame. The Windows audio host is implemented as
-well: WASAPI exclusive, 0 underruns in 30-second sessions, 175–193 ms
-end-to-end estimate with driver buffers.
+well: WASAPI exclusive, 0 underruns in 30-second sessions, 171 ms end-to-end
+on the microphone path (audio path replaced by a measured cable loopback) and
+193 ms estimate for file input.
 
 The model is the PyTorch port
 [`magenta-community/magenta-realtime-3`](https://huggingface.co/magenta-community/magenta-realtime-3),
@@ -42,8 +43,16 @@ Host (SADES Dazzle, WASAPI exclusive, block 480):
 | lowlatency, mic→output, queue 4 | 30.2 | 34.6 | 0 |
 | quality, file→output, queue 2 | 35.7 | 41.8 | 20 ms |
 
-End-to-end latency estimate — 175 ms (microphone) / 193 ms (file), including
-the output queue, one algorithmic frame and the driver buffers.
+Cable loopback (Realtek WDM-KS output 29 -> WASAPI shared microphone 25, 15
+chirps per run): round trip median 21.6 / 21.3 / 20.8 ms, std 0.6-0.8 ms,
+15/15 chirps detected (best z 31-32). The tool measures callback-to-callback wall
+time, which is what replaces the driver pair in the live estimate.
+
+End-to-end: **171 ms** on the microphone path (queue 80 ms + algorithmic frame
+40 ms + step 30.2 ms + measured audio path 20.8 ms; 171-172 ms across runs) and
+193 ms estimate for file input (output driver latency still estimated). The
+loopback measures the Realtek path; the live session ran on SADES - same
+magnitude, different driver.
 
 ## Running
 
@@ -81,7 +90,7 @@ code/mrt3_torch/         PyTorch port of the model
 host/                    Windows host: engine_rt, audio_io, app, rings, metrics
 host/PLAN.md             host architecture and numbers
 host/LOOPBACK.md         cable loopback: wiring, settings, reading the numbers
-host/loopback.ps1        wrapper: .\host\loopback.ps1 -Out 26 -In 27
+host/loopback.ps1        wrapper: .\host\loopback.ps1 (29 -> 25, --shared)
 logs/                    run logs
 out/                     generated files (not in git)
 probe/                   probe_*.py, qbench*.py, download.py

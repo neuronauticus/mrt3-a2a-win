@@ -147,10 +147,11 @@ Other flags:
 
 Run it 2–3 times. With a cable the medians should agree within ~1 ms.
 
-There is also a PowerShell wrapper (`.\host\loopback.ps1 -Out 29 -In 25
--Seconds 15`; if PowerShell blocks scripts, run `python -m host.app` directly
-as above or wrap with `powershell -ExecutionPolicy Bypass -File ...`), but it
-does not pass `--shared`, so for the WASAPI microphone use the direct command.
+There is also a PowerShell wrapper (`.\host\loopback.ps1` defaults to `-Out 29
+-In 25 -Seconds 15` and passes `--shared`; add `-Exclusive` to drop it, e.g. for
+a WDM-KS input where it makes no difference). If PowerShell blocks scripts, run
+`python -m host.app` directly as above or wrap with
+`powershell -ExecutionPolicy Bypass -File ...`.
 
 ## Self-test without a cable
 
@@ -174,38 +175,50 @@ in the code or the environment, not in the cable.
 
 ## Reading the output
 
-With a cable the output looks like this (real run on 2026-12-19, mic jack via
-the WASAPI endpoint; the level was still too low, see `input peak`):
+With a cable the output looks like this (final run on 2026-12-19, mic jack via
+the WASAPI shared endpoint, level raised to -11.4 dBFS):
 
 ```
-[latency] out=29:Speakers (Realtek HD Audio output) [Windows WDM-KS] -> in=25:... [Windows WASAPI] | 48000 Hz, block 480, in_ch 2
+[latency] out=29:Speakers (Realtek HD Audio output) [Windows WDM-KS] -> in=25:Микрофон (Realtek(R) Audio) [Windows WASAPI] | 48000 Hz, block 480, in_ch 2
 [latency] driver latency: out 10.7 + in 22.0 = 32.7 ms
-[latency] input peak -71.7 dBFS, noise floor -96.6 dBFS, clicks 10/10 detected (best z 27.8)
+[latency] input peak -11.4 dBFS, noise floor -77.8 dBFS, clicks 15/15 detected (best z 31.1)
 [latency] dropped 0 outlier click(s) ...   <- printed only if there are any
-[latency] round trip, app round trip (callback to callback): n=10 median 21.1 ms (mean 21.1, std 0.6, min 20.2, max 22.1)
-[latency] raw sample-index median 1.5 ms (diagnostic only, biased by stream start offset)
-[latency] measured vs driver sum: 21.1 vs 32.7 ms (-11.6)
+[latency] round trip, app round trip (callback to callback): n=15 median 20.8 ms (mean 21.0, std 0.6, min 20.2, max 22.0)
+[latency] raw sample-index median 1.4 ms (diagnostic only, biased by stream start offset)
+[latency] measured vs driver sum: 20.8 vs 32.7 ms (-11.9)
 ```
+
+Three consecutive 15-chirp runs with the same wiring:
+
+| run | input peak | clicks | round trip median | mean | std | min | max | best z |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | -11.0 dBFS | 15/15 | 21.6 ms | 21.8 | 0.8 | 20.3 | 23.1 | 31.2 |
+| 2 | -16.9 dBFS | 15/15 | 21.3 ms | 21.3 | 0.6 | 20.3 | 22.2 | 31.8 |
+| 3 | -11.4 dBFS | 15/15 | 20.8 ms | 21.0 | 0.6 | 20.2 | 22.0 | 31.1 |
+
+The last run's JSON is in `results/results_host_loopback.json`; the summary of
+all three is in `results/results_host_loopback_runs.json`.
 
 - **round trip, app round trip (callback to callback)** — the answer. Onboard
-  Realtek measures ~21 ms. Replaces `driver_in + driver_out` (24.7 ms reported
-  for the live SADES exclusive session, same ballpark).
+  Realtek WDM-KS output → WASAPI shared microphone measures **20.8–21.6 ms**
+  median. It replaces `driver_in + driver_out` (24.7 ms reported for the live
+  SADES exclusive session, same ballpark).
 - **raw sample-index median** — diagnostic only. It is the sample offset between
   the chirp's position in the output stream and in the input stream; it ignores
   the stream start offset and block buffering, so it is not a latency number.
 - **measured vs driver sum** — informational. With a WASAPI *shared* input the
   reported input latency (22.0 ms) includes the Windows engine buffer, so the
   driver sum is larger than the measured callback-to-callback path; a negative
-  difference is expected there. With a WDM-KS input the reported latency is
-  smaller than the real delivery delay, so it is positive. Judge by the clicks,
-  `z` and `std`, not by this line.
-- **z** — how far the correlation peak stands above the noise (noise ~3–5, real
-  chirp 15–60).
+  difference (-11.9 ms) is expected there. With a WDM-KS input the reported
+  latency is smaller than the real delivery delay, so it is positive. Judge by
+  the clicks, `z` and `std`, not by this line.
+- **best z** — how far the correlation peak stands above the noise (noise
+  ~3–5, real chirp 15–60).
 - **std** — below 1 ms with a cable. Above 5 ms means room noise/processing.
 - **input peak** — healthy range -20…-6 dBFS. 0.0 means clipping (drop the mic
   level), below -46 dBFS falls under the default `--min-peak` (raise the level
-  or, for a quick look, pass `--min-peak 0.0001`; the quiet test above still
-  gave z 27.8 and std 0.6).
+  or, for a quick look, pass `--min-peak 0.0001`; the earlier quiet run at
+  -71.7 dBFS still gave 10/10 with best z 27.8 and std 0.6).
 
 The result is written to `results/results_host_loopback.json` (overwritten on
 each run); the recording goes to `out/latency_rec.wav` (listen to it or open it

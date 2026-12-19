@@ -1,0 +1,48 @@
+{
+  "out": "29:Speakers (Realtek HD Audio output) [Windows WDM-KS]",
+  "in": "25:Микрофон (Realtek(R) Audio) [Windows WASAPI]",
+  "samplerate": 48000,
+  "blocksize": 480,
+  "detected": true,
+  "clicks_detected": 15,
+  "clicks_dropped": 0,
+  "method": "callback_to_callback",
+  "round_trip_ms": {
+    "n": 15,
+    "mean": 20.97,
+    "median": 20.75,
+    "std": 0.59,
+    "min": 20.22,
+    "max": 21.98
+  },
+  "by_sample_index": {
+    "n": 15,
+    "mean": 1.44,
+    "median": 1.44,
+    "std": 0.0,
+    "min": 1.44,
+    "max": 1.44
+  },
+  "correlation": {
+    "min": 0.817,
+    "max": 0.892
+  },
+  "z_score": {
+    "min": 23.4,
+    "max": 31.1
+  },
+  "crest": {
+    "min": 24.7,
+    "max": 96.53
+  },
+  "driver_latency_ms": {
+    "out": 10.7,
+    "in": 22.0,
+    "sum": 32.7
+  },
+  "levels_dbfs": {
+    "peak": -11.4,
+    "floor": -77.8
+  },
+  "recorded_wav": "out/latency_rec.wav"
+}

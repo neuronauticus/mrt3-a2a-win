@@ -1,0 +1,53 @@
+{
+  "device_pair": "out 29:Speakers (Realtek HD Audio output) [Windows WDM-KS] -> in 25:Микрофон (Realtek(R) Audio) [Windows WASAPI] (--shared)",
+  "samplerate": 48000,
+  "blocksize": 480,
+  "method": "callback_to_callback",
+  "date": "2026-12-19",
+  "runs": [
+    {
+      "run": 1,
+      "input_peak_dbfs": -11.0,
+      "noise_floor_dbfs": -78.0,
+      "clicks_detected": 15,
+      "clicks_expected": 15,
+      "best_z": 31.2,
+      "median_ms": 21.6,
+      "mean_ms": 21.8,
+      "std_ms": 0.8,
+      "min_ms": 20.3,
+      "max_ms": 23.1
+    },
+    {
+      "run": 2,
+      "input_peak_dbfs": -16.9,
+      "noise_floor_dbfs": -77.1,
+      "clicks_detected": 15,
+      "clicks_expected": 15,
+      "best_z": 31.8,
+      "median_ms": 21.3,
+      "mean_ms": 21.3,
+      "std_ms": 0.6,
+      "min_ms": 20.3,
+      "max_ms": 22.2
+    },
+    {
+      "run": 3,
+      "input_peak_dbfs": -11.4,
+      "noise_floor_dbfs": -77.8,
+      "clicks_detected": 15,
+      "clicks_expected": 15,
+      "best_z": 31.1,
+      "median_ms": 20.8,
+      "mean_ms": 21.0,
+      "std_ms": 0.6,
+      "min_ms": 20.2,
+      "max_ms": 22.0,
+      "full_result": "results/results_host_loopback.json"
+    }
+  ],
+  "median_of_medians_ms": 21.3,
+  "recomputed_end_to_end_microphone_ms": 171.0,
+  "end_to_end_formula": "in_wait (0.0) + step p50 (30.19) + out_queue (80.0) + algorithmic frame (40.0) + measured loopback (20.8) = 171.0",
+  "caveat": "Loopback measured Realtek (WDM-KS out + WASAPI shared mic); the live session ran on SADES WASAPI exclusive (reported driver pair 12.0 + 12.7 = 24.7 ms). Same magnitude, different driver."
+}

@@ -1,15 +1,19 @@
 # Cable loopback in one command.
 #
-#   .\host\loopback.ps1                        # 26 -> 27, 10 seconds
-#   .\host\loopback.ps1 -Out 29 -In 27 -Seconds 20
-#   .\host\loopback.ps1 -SimulateMs 100         # self-test without a cable
+#   .\host\loopback.ps1                        # 29 -> 25, 15 seconds, --shared
+#   .\host\loopback.ps1 -Out 29 -In 30 -Seconds 15   # WDM-KS line input
+#   .\host\loopback.ps1 -Out 29 -In 25 -Exclusive    # WASAPI exclusive (not
+#                                                    # for the Realtek mic: 25
+#                                                    # needs shared mode)
+#   .\host\loopback.ps1 -SimulateMs 100        # self-test without a cable
 #
 # List devices first:  python -m host.app list --all
 param(
-    [string]$Out = "26",
-    [string]$In = "27",
-    [double]$Seconds = 10,
-    [double]$SimulateMs = 0
+    [string]$Out = "29",
+    [string]$In = "25",
+    [double]$Seconds = 15,
+    [double]$SimulateMs = 0,
+    [switch]$Exclusive
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,6 +32,7 @@ if (-not (Test-Path $py)) {
 $env:PYTHONPATH = $root
 $cmd = @("-m", "host.app", "latency", "--out", "$Out", "--in", "$In",
          "--seconds", "$Seconds")
+if (-not $Exclusive) { $cmd += @("--shared") }
 if ($SimulateMs -gt 0) { $cmd += @("--simulate-ms", "$SimulateMs") }
 
 Push-Location $root

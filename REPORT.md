@@ -18,8 +18,9 @@ bf16 does not keep up (18.8 fps; an earlier run on torch 2.11 gave 56.6/58.1 ms,
 
 A minimal Windows host was also verified on a live driver (WASAPI exclusive,
 SADES Dazzle): lowlatency mode — 30.2 ms p50 / 33.7 ms p95, **0 underruns in
-30 s**; end-to-end estimate 175–193 ms including the queue and the drivers.
-Details in §6.
+30 s**. End-to-end: **171 ms** on the microphone path (the driver pair is
+replaced by a measured cable loopback: 20.8–21.6 ms round trip) and 193 ms
+estimate for file input. Details in §6.
 
 Key conclusions:
 
@@ -170,21 +171,34 @@ Measurements (SADES Dazzle, exclusive, 48 kHz stereo, block 480):
 | quality, wav→output, queue 2 | 35.7 | 41.8 | 20 ms |
 | quality, wav→output, queue 3 | 37.4 | 42.2 | 150 ms |
 
-- Driver: input 12.0 ms, output 12.7 ms (separate streams; a duplex
-  `sd.Stream` on this endpoint pair gave 24/34 ms).
-- End-to-end: **193 ms** (file) / **175 ms** (microphone) — queue 80–110 ms, one
-  algorithmic frame 40 ms, processing 30 ms, drivers 25 ms.
+- Driver (reported, exclusive, separate streams): input 12.0 ms, output 12.7 ms
+  (a duplex `sd.Stream` on this endpoint pair gave 24/34 ms).
+- **Cable loopback** (Realtek: WDM-KS output 29 -> WASAPI shared microphone 25,
+  3.5 mm AUX cable; 3 runs of 15 chirps): round trip median **21.6 / 21.3 /
+  20.8 ms**, std 0.6-0.8 ms, **15/15 chirps** each run, best z 31-32
+  (`results/results_host_loopback.json`, three-run summary in
+  `results/results_host_loopback_runs.json`). The tool measures callback-to-callback
+  wall time, which is exactly the quantity that replaces `driver_in +
+  driver_out` in the estimate.
+- End-to-end: **171 ms** (microphone) = 30.19 step + 0 in_wait + 80 out_queue +
+  40 algorithmic frame + 20.8 measured loopback (175 ms if quoted with the
+  reported 12.0 + 12.7 driver pair instead); **193 ms** (file) = the same
+  terms with 110 ms queue and the 12.7 ms output driver estimate. Caveat: the
+  loopback measures Realtek, the live session ran on SADES — same magnitude,
+  different driver.
 - Quality mode is marginal on this machine: the GIL on 10-ms PortAudio callbacks
   under background load raises p50 to 36–39 ms. **Lowlatency is the working
   configuration**, with ~6–9 ms of headroom to the deadline.
-- The physical loopback has not been measured yet: it needs an output→input
-  cable. The harness is ready and verified with a self-test:
-  `python -m host.app latency --out 26 --in 27` (or `.\host\loopback.ps1`), see
-  `host/LOOPBACK.md`.
 - Not verified: a 30-minute session (30 s so far) and thermal throttling during
   it.
-- **Latency** ~100–120 ms algorithmically + buffers and drivers = 175–193 ms;
-  this is accompaniment, not playing in unison.
+- **Latency** ~100–120 ms algorithmically + buffers and measured audio path =
+  171–193 ms; this is accompaniment, not playing in unison.
+- Method note: the loopback first used PortAudio's WASAPI timestamps ("aligned
+  to absolute time") and got 12.2 ms; PortAudio v19.7.0 computes
+  `inputBufferAdcTime = currentTime + pending`, putting the ADC clock about one
+  block ahead, so that number was dropped in favour of wall-clock timing
+  (`host/LOOPBACK.md`). The WASAPI microphone must be opened `--shared`:
+  exclusive capture on that endpoint returns only noise bursts.
 - **Licenses**: code Apache-2.0, weights CC-BY-4.0 (attribution), the Magenta
   brand may not be used.
 - **Risks**: clock variation/background processes (mitigated by warm-up and
@@ -194,7 +208,8 @@ Measurements (SADES Dazzle, exclusive, 48 kHz stereo, block 480):
 ## 7. Plan
 
 1. ~~Minimal Windows host + real audio driver~~ — done: 30-second sessions,
-   0 underruns in lowlatency. Remaining: cable loopback and a 30-minute session.
+   0 underruns in lowlatency; ~~cable loopback~~ — done: 20.8–21.6 ms, 15/15
+   chirps. Remaining: a 30-minute session.
 2. Move the audio path out of Python (C++/Rust host) — bring quality mode back
    into budget and remove the GIL jitter.
 3. GPTQ/AWQ for big/depth; repeat teacher-forced and blind listening.
@@ -211,8 +226,9 @@ Measurements (SADES Dazzle, exclusive, 48 kHz stereo, block 480):
 - `results/results_int4_allgraph.json`, `results/results_int4_allgraph_depthq.json`,
   `results/results_stages_int4_allgraph_prof.json`,
   `results/results_stages_int4_allgraph_depthq_prof.json`.
-- `results/results_host_exact_quality.json`, `results/results_host_live_*.json` —
-  exactness and the host's live sessions.
+- `results/results_host_exact_quality.json`, `results/results_host_live_*.json`,
+  `results/results_host_loopback.json`, `results/results_host_loopback_runs.json` — exactness, the host's live sessions
+  and the cable-loopback runs.
 - `audio/out_bf16.wav`, `audio/out_int4_allgraph.wav`,
   `audio/out_int4_allgraph_depthq.wav`, `audio/input.wav`.
 - Logs: `logs/probe_int4*.log`, `logs/host_verify_exact.log`.
