@@ -287,14 +287,17 @@ $env:PYTHONPATH = "%USERPROFILE%\Documents\Default Project\mrt3-probe"
 & $py -m host.app live --out 22 --in 23 --seconds 30 `
       --mode lowlatency --blocksize 480 --buffer-frames 4
 & $py -m host.verify_exact --frames 300 --warm 100
-& $py -m host.app latency --out 26 --in 27 --seconds 15   # cable
+& $py -m host.app latency --out 29 --in 25 --seconds 15 --shared   # cable, WASAPI mic
+& $py -m host.app latency --out 29 --in 30 --seconds 15           # cable, WDM-KS line in
 ```
 
 What remains from the §6.4 criteria:
 
 1. 30 minutes: only 30 s so far; 0 underruns achieved in lowlatency.
-2. Loopback: the harness is ready and verified (`--simulate-ms 100` → raw
-   100.0 ms); plug in the cable and follow `host/LOOPBACK.md`.
+2. Loopback: cable connected 2026-12-19. The tool now measures callback-to-
+   callback wall time; Realtek measured 21.1 ms median (std 0.6, 10/10, z 27.8)
+   at -71.7 dBFS. Next: raise the mic level to -20…-6 dBFS and record a clean
+   final run in `results/results_host_loopback.json`. See `host/LOOPBACK.md`.
 3. p95 ≤ 38 ms: lowlatency yes (33.7–34.6), quality no (42–46 with background).
 4. VRAM: stable for 30 s, 30 minutes not verified.
 5. One command: yes, `live`.
@@ -331,6 +334,16 @@ requires moving the audio path out of Python (the GIL on 10-ms callbacks).
   threads.
 - The SADES microphone is mono: open the input with `channels=1` and duplicate to
   stereo (`write_mono_drop_oldest`), otherwise `PaErrorCode -9998`.
+- Realtek "Микрофон (Realtek(R) Audio)" [WASAPI] must be opened `--shared` for
+  loopback: exclusive capture on that endpoint returned only noise bursts and no
+  chirp, while shared gave 10/10 clean chirps (2026-12-19).
+- PortAudio v19.7.0 WASAPI `inputBufferAdcTime = currentTime + pending`
+  (`pa_win_wasapi.c`), about one block ahead of reality: do not use its
+  timestamps for latency. The loopback tool measures callback-to-callback wall
+  time instead.
+- Device indices move after a reboot (2026-12-19: Realtek WDM-KS 29 out, 30 line
+  in, 31 mic in, 32 headphones; WASAPI 25 "Realtek(R) Audio" mic): always
+  `list --all` or pass names.
 - With a live microphone `--buffer-frames` is only an upper bound: the worker is
   paced by the input (1920 samples strictly every 40 ms), and the queue settles
   at prime minus what the driver takes at start. With file input the queue

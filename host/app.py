@@ -303,15 +303,15 @@ def cmd_latency(args) -> None:
     rec = np.zeros((n, CHANNELS), np.float32)
     pos = 0
     rpos = 0
-    t_in0 = None      # ADC time of input sample 0
-    t_out0 = None     # callback clock at the first output buffer
+    # Wall-clock mark of every callback: first sample position -> perf_counter.
+    # Used for the app-level round trip (output callback hands the chirp block
+    # to the driver -> input callback delivers the block containing it back).
+    out_mark: dict[int, float] = {}
+    in_mark: dict[int, float] = {}
 
     def out_cb(outdata, frames, t, status):
-        nonlocal pos, t_out0
-        if t_out0 is None:
-            cur = float(getattr(t, "currentTime", 0.0) or 0.0)
-            if cur > 0.0:
-                t_out0 = cur
+        nonlocal pos
+        out_mark[pos] = time.perf_counter()
         take = min(frames, n - pos)
         outdata[:take] = sig[pos:pos + take]
         if take < frames:
@@ -319,13 +319,10 @@ def cmd_latency(args) -> None:
         pos += take
 
     def in_cb(indata, frames, t, status):
-        nonlocal rpos, t_in0
+        nonlocal rpos
         take = min(frames, n - rpos)
         if take > 0:
-            if rpos == 0:
-                adc = float(getattr(t, "inputBufferAdcTime", 0.0) or 0.0)
-                if adc > 0.0:
-                    t_in0 = adc
+            in_mark[rpos] = time.perf_counter()
             rec[rpos:rpos + take] = indata[:take, :CHANNELS]
             rpos += take
 
@@ -397,12 +394,28 @@ def cmd_latency(args) -> None:
         return
 
     d_raw = np.array([(idx - s) * 1000.0 / sr for s, idx, *_ in good])
-    # Input sample 0 was captured at t_in0; output sample 0 is played about one
-    # output latency after the first output callback. The difference is the
-    # constant offset between the two sample counters.
-    skew = (t_in0 - (t_out0 + float(ostream.latency))) * 1000.0 \
-        if (t_in0 is not None and t_out0 is not None) else None
-    d_ms = d_raw + skew if skew is not None else d_raw
+
+    # App-level round trip: wall time from the output callback that handed the
+    # chirp's block to PortAudio until the input callback that delivered the
+    # block containing the captured chirp. This is what replaces
+    # driver_in + driver_out in the live estimate: it covers the output
+    # buffering, the analog loop, and the input buffering on both sides of
+    # PortAudio. It does not use PortAudio's WASAPI timeInfo: v19.7.0 reports
+    # inputBufferAdcTime as currentTime + pending, which puts the ADC clock
+    # roughly one block off and made the old "aligned" number unreliable.
+    from bisect import bisect_right
+    out_keys = sorted(out_mark)
+    in_keys = sorted(in_mark)
+    use_wall = bool(out_keys) and bool(in_keys) and not args.simulate_ms
+    if use_wall:
+        wall = np.array([
+            (in_mark[in_keys[bisect_right(in_keys, idx) - 1]]
+             - out_mark[out_keys[bisect_right(out_keys, s) - 1]]) * 1000.0
+            for s, idx, *_ in good])
+        d_ms = wall
+    else:
+        wall = None
+        d_ms = d_raw
 
     # A cable is a fixed path: drop clicks whose delay jumps by more than
     # a few milliseconds, which is how room noise sneaks in.
@@ -411,6 +424,8 @@ def cmd_latency(args) -> None:
     if dropped:
         good = [g for g, k in zip(good, keep) if k]
         d_raw, d_ms = d_raw[keep], d_ms[keep]
+        if wall is not None:
+            wall = wall[keep]
         print(f"[latency] dropped {dropped} outlier click(s) "
               f"(> {args.max_jitter:.0f} ms from median)", flush=True)
     if len(good) < 2:
@@ -426,14 +441,14 @@ def cmd_latency(args) -> None:
                 "max": round(float(a.max()), 2)}
 
     ref = stats(d_ms)
-    label = "aligned to absolute time" if skew is not None else "sample index"
-    print(f"[latency] round trip ({label}): n={ref['n']} "
+    label = ("app round trip (callback to callback)" if use_wall
+             else "SELF-TEST sample index")
+    print(f"[latency] round trip, {label}: n={ref['n']} "
           f"median {ref['median']:.1f} ms (mean {ref['mean']:.1f}, "
           f"std {ref['std']:.1f}, min {ref['min']:.1f}, max {ref['max']:.1f})",
           flush=True)
-    if skew is not None:
-        print(f"[latency] raw index median {stats(d_raw)['median']:.1f} ms, "
-              f"start skew {skew:+.1f} ms", flush=True)
+    print(f"[latency] raw sample-index median {stats(d_raw)['median']:.1f} ms "
+          f"(diagnostic only, biased by stream start offset)", flush=True)
     print(f"[latency] measured vs driver sum: {ref['median']:.1f} vs "
           f"{lin + lout:.1f} ms ({ref['median'] - (lin + lout):+.1f})", flush=True)
     if ref["std"] > 15.0:
@@ -446,9 +461,10 @@ def cmd_latency(args) -> None:
         "detected": True,
         "clicks_detected": len(good),
         "clicks_dropped": dropped,
+        "method": ("callback_to_callback" if use_wall
+                   else "simulated_sample_index"),
         "round_trip_ms": ref,
         "by_sample_index": stats(d_raw),
-        "start_skew_ms": round(skew, 2) if skew is not None else None,
         "correlation": {"min": round(min(f[2] for f in good), 3),
                         "max": round(max(f[2] for f in good), 3)},
         "z_score": {"min": round(min(f[5] for f in good), 1),
