@@ -124,6 +124,7 @@ def cmd_live(args) -> None:
 
     t0 = time.perf_counter()
     engine = RealtimeEngine(mode=args.mode)
+    vram_start = engine.vram
     print(f"[live] engine ready in {time.perf_counter() - t0:.1f}s | {engine.vram}",
           flush=True)
 
@@ -187,6 +188,9 @@ def cmd_live(args) -> None:
         backend.stop()
 
     res = metrics.summary()
+    res["vram_start"] = vram_start
+    res["vram_end"] = engine.vram
+    print(f"[live] vram start {vram_start} -> end {engine.vram}", flush=True)
     drv_in, drv_out = lat
     step = res["steps"].get("p50", 0)
     in_f = res["in_fill_frames"].get("p50", 0)
