@@ -311,17 +311,33 @@ of `.ps1` because this machine blocks scripts (`ExecutionPolicy`).
 
 What remains from the §6.4 criteria:
 
-1. 30 minutes: only 30 s so far; 0 underruns achieved in lowlatency. Run the
-   command above; the result JSON now records `vram_start` / `vram_end`. Keep
-   the machine awake and log `nvidia-smi` in parallel for thermals/VRAM.
+1. 30 minutes: two runs so far (2026-12-19, SADES WASAPI out/in, lowlatency,
+   block 480, buffer 4):
+   - 19:02 run, machine busy (browser, Chrome install, Google Updater/BITS):
+     590 ms underrun in 20 starvation events (19 x 10 ms + one 400 ms worker
+     stall), 0 overrun, p50 29.1 / p95 32.8, VRAM flat
+     (`results_host_live_lowlatency_wasapi_20261219_190254.json`).
+   - 20:07 run, quiet machine: **0 underrun, 0 overrun, 0 xrun**,
+     p50 27.45 / p95 28.06 / p99 29.28 / max 88.33, 1 frame >45 ms, VRAM flat
+     6.52/6.89 GB, GPU max 62 C / 90 W (64-sample log in
+     `results/results_host_gpu_30min_20261219.csv`). **Caveat:** input ring
+     backlog random-walked to 400 ms median (960 ms max), `in_wait_ms` 360,
+     e2e estimate 602 ms - the output-gated worker never drains old mic audio.
+     Fixed in `6f59956`: `--max-in-lag-frames 3` (default) drops oldest mic
+     audio above 3 frames (120 ms) down to 1 frame, counted as
+     `in_drop_frames`; tested with `--debug-stall-ms 600`: dropped 560 ms,
+     input fill back to 1 frame, e2e 154.5 ms. **Need a final 30-min run with
+     the fix** to confirm 0 underrun + e2e ~171-174 ms + 0 (or small) drops.
 2. ~~Loopback~~: measured 2026-12-19 — Realtek WDM-KS out 29 → WASAPI shared
    mic 25, 21.6 / 21.3 / 20.8 ms median over three 15-chirp runs (std 0.6–0.8,
    15/15, peaks -11…-17 dBFS, best z 31-32); `results/results_host_loopback.json`,
 three-run summary `results/results_host_loopback_runs.json`.
    The tool measures callback-to-callback wall time; the earlier timestamp
    "aligned" number was dropped (PortAudio v19.7.0 `inputBufferAdcTime` bug).
-3. p95 ≤ 38 ms: lowlatency yes (33.7–34.6), quality no (42–46 with background).
-4. VRAM: stable for 30 s, 30 minutes not verified.
+3. p95 ≤ 38 ms: lowlatency yes (27.5–34.6 ms across 30 s and 30 min runs),
+   quality no (42–46 with background).
+4. VRAM: verified flat over 30 min in both runs (6.52/6.89 GB start = end,
+   peak 6.95 GB); GPU peak 62 C, no thermal throttling.
 5. One command: yes, `live`.
 
 Practical conclusion: **the product mode on this machine is lowlatency**; quality
