@@ -259,6 +259,7 @@ Code in `host/`; details and fresh numbers in `host/PLAN.md`.
 | `host/verify_exact.py` | bit-exactness proof against eager |
 | `host/LOOPBACK.md` | cable loopback: wiring, settings, reading the numbers |
 | `host/loopback.ps1` | wrapper: `.\host\loopback.ps1` (= `-Out 29 -In 25 -Shared`) |
+| `host/gpu_log.ps1` | background `nvidia-smi` CSV logger for the 30-min run (auto-stops) |
 | `host/PLAN.md` | architecture, numbers, conclusions |
 
 Key results (30-second sessions, SADES Dazzle, exclusive):
@@ -290,17 +291,22 @@ $py = "%USERPROFILE%\Documents\Default Project\mrt3-probe-cu130\.venv\Scripts\py
 $env:PYTHONPATH = "%USERPROFILE%\Documents\Default Project\mrt3-probe"
 
 & $py -m host.app list --all
-& $py -m host.app live --out 24 --in 26 --mode lowlatency `  # 30-min run (lowlatency)
+& $py -m host.app live --out 22 --in 23 --mode lowlatency `  # 30-min run (lowlatency)
       --blocksize 480 --buffer-frames 4 --seconds 1800
-& $py -m host.app live --out 24 --input-wav audio\input.wav --seconds 30 `
+& $py -m host.app live --out 22 --input-wav audio\input.wav --seconds 30 `
       --mode lowlatency --blocksize 480 --buffer-frames 3
 & $py -m host.verify_exact --frames 300 --warm 100
 & $py -m host.app latency --out 29 --in 25 --seconds 15 --shared   # cable, WASAPI mic
 & $py -m host.app latency --out 29 --in 30 --seconds 15           # cable, WDM-KS line in
 ```
 
-(Indices on 2026-12-19: SADES WASAPI out 24, mic 26; check `list --all` before
-each run, they shift after a reboot.)
+(Indices on 2026-12-19 evening, after unplugging the Realtek mic-jack cable:
+SADES WASAPI out 22, mic 23; the WASAPI Realtek(R) Audio microphone endpoint
+disappeared with the cable, which shifted everything by -2. Check `list --all`
+before each run; indices shift after a reboot or a jack change.)
+
+GPU telemetry helper: `.\host\gpu_log.ps1` (default 32 min every 30 s ->
+`logs\gpu_30min.csv`; auto-stops; file streams while running).
 
 What remains from the §6.4 criteria:
 
