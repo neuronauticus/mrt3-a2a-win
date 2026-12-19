@@ -81,6 +81,13 @@ class SampleRing:
         self.w += n
         return n
 
+    def discard_oldest(self, n: int) -> int:
+        """Drop up to n unread frames from the read side (worker only)."""
+        n = min(int(n), self.available())
+        if n > 0:
+            self.r += n
+        return n
+
     # ---- reader ------------------------------------------------------
     def read_into(self, out: np.ndarray) -> int:
         """Fill `out` with as much as is available; zero-fill the rest."""

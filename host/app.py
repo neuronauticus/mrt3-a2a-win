@@ -77,13 +77,27 @@ def _boost_thread() -> None:
 
 
 def _worker(engine, in_ring, out_ring, metrics, target_frames, stop_evt,
-            src, src_pos):
+            src, src_pos, max_in_lag_frames=3, debug_stall_ms=0.0):
     _boost_thread()
     frame = np.zeros((FRAME, CHANNELS), np.float32)
+    stall_at = (time.perf_counter() + 2.0) if debug_stall_ms > 0 else None
     while not stop_evt.is_set():
+        if stall_at is not None and time.perf_counter() >= stall_at:
+            time.sleep(debug_stall_ms / 1e3)
+            stall_at = None
         if out_ring.available() >= target_frames * FRAME:
             time.sleep(0.0005)
             continue
+        # Input latency is a random walk: a stall can leave the microphone
+        # ring with hundreds of ms of old audio, and the output pacing alone
+        # never drains it (average input and output rates are both 48 kHz).
+        # Drop whole old frames above the high-water mark to bound end-to-end
+        # latency; counted in metrics.in_drop_frames and reported in the JSON.
+        if max_in_lag_frames > 0:
+            avail = in_ring.available()
+            if avail > max_in_lag_frames * FRAME:
+                drop = ((avail - FRAME) // FRAME) * FRAME
+                metrics.in_drop_frames += in_ring.discard_oldest(drop)
         if in_ring.available() < FRAME and src is not None:
             end = src_pos + FRAME
             if end <= src.shape[0]:
@@ -143,7 +157,8 @@ def cmd_live(args) -> None:
     src_pos = 0
     th = threading.Thread(target=_worker, name="mrt3-worker", daemon=True,
                           args=(engine, in_ring, out_ring, metrics,
-                                args.buffer_frames, stop_evt, feed_src, src_pos))
+                                args.buffer_frames, stop_evt, feed_src, src_pos,
+                                args.max_in_lag_frames, args.debug_stall_ms))
 
     print(f"[live] mode={args.mode} block={args.blocksize} "
           f"buffer={args.buffer_frames} frames "
@@ -191,6 +206,9 @@ def cmd_live(args) -> None:
     res["vram_start"] = vram_start
     res["vram_end"] = engine.vram
     print(f"[live] vram start {vram_start} -> end {engine.vram}", flush=True)
+    if res.get("in_drop_frames"):
+        print(f"[live] dropped {res['in_drop_frames'] / SAMPLE_RATE * 1e3:.0f} ms "
+              f"of old microphone audio to bound input latency", flush=True)
     drv_in, drv_out = lat
     step = res["steps"].get("p50", 0)
     in_f = res["in_fill_frames"].get("p50", 0)
@@ -512,6 +530,11 @@ def main() -> None:
                    help="frames to pre-render before playback (-1 = buffer-frames)")
     p.add_argument("--shared", action="store_true")
     p.add_argument("--null", action="store_true")
+    p.add_argument("--max-in-lag-frames", type=int, default=3,
+                   help="drop oldest mic audio when the input ring holds more "
+                        "than this many 40 ms frames (0 = never drop)")
+    p.add_argument("--debug-stall-ms", type=float, default=0.0,
+                   help=argparse.SUPPRESS)
     p.set_defaults(fn=cmd_live)
 
     p = sub.add_parser("latency")

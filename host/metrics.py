@@ -39,6 +39,7 @@ class SessionMetrics:
         self.overrun_frames = 0
         self.xrun_events = 0
         self.callback_blocks = 0
+        self.in_drop_frames = 0
         self.callback_max_ms = 0.0
         self._cb_t0 = 0.0
         self._marked = None
@@ -47,7 +48,8 @@ class SessionMetrics:
     def mark(self) -> None:
         """Ignore startup underruns: counters are reported as deltas."""
         self._marked = (self.underrun_frames, self.overrun_frames,
-                        self.xrun_events, self.callback_blocks)
+                        self.xrun_events, self.callback_blocks,
+                        self.in_drop_frames)
 
     # ---- callback side (must stay allocation-free) -------------------
     def note_cb(self, ms: float) -> None:
@@ -74,12 +76,15 @@ class SessionMetrics:
 
     def summary(self, samplerate: int = 48000) -> dict:
         s = self.steps[:self.n]
-        u, o, x, b = self.underrun_frames, self.overrun_frames, self.xrun_events, self.callback_blocks
+        u, o, x, b, d = (self.underrun_frames, self.overrun_frames,
+                         self.xrun_events, self.callback_blocks,
+                         self.in_drop_frames)
         if self._marked is not None:
             u -= self._marked[0]
             o -= self._marked[1]
             x -= self._marked[2]
             b -= self._marked[3]
+            d -= self._marked[4]
         return {
             "steps": describe(s),
             "in_fill_frames": describe(self.in_fill[:self.n]),
@@ -87,6 +92,7 @@ class SessionMetrics:
             "underrun_frames": u,
             "overrun_frames": o,
             "xrun_events": x,
+            "in_drop_frames": d,
             "callback_blocks": b,
             "callback_max_ms": round(self.callback_max_ms, 2),
             "wall_seconds": round(time.perf_counter() - self.started, 2),
