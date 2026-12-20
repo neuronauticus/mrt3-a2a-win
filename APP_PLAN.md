@@ -39,6 +39,25 @@ User flow on a machine with an NVIDIA GPU and 12+ GB VRAM:
 Not in v0.1: ASIO, input monitor/gain, tuning UI, auto-update, non-Windows
 platforms, PyInstaller single exe.
 
+**Requested 2026-12-20 for the next iteration (v0.2, Stage F):**
+
+- **Weights location in the window**: choose where the model is downloaded to
+  and/or point the app at a folder where the user already has the weights
+  (persisted in `config.json`; `--weights` / `MRT3_WEIGHTS` still override).
+- **Style prompt field**: a text prompt ("flute", "lo-fi hip hop", ...) that
+  steers the A2A accompaniment, as in the Magenta RT 3 demo (text -> MusicCoCa
+  tokens -> `style` conditioning). It should be possible to change the prompt
+  while playing. Needs the MusicCoCa TFLite resources from
+  `google/magenta-realtime-3` (`resources/musiccoca`, text path ~578 MB + 0.5 MB
+  SPM) and `ai-edge-litert` + `sentencepiece` (CPU only).
+- **Related finding**: the verified host pins `top_k=1` (greedy) for the
+  bit-exact benchmark, while the model card recommends top-k 30, temperature
+  1.0, guidance 1.4 / 0.6 / 3.6 - greedy 25 Hz sampling is a likely reason the
+  live sound was described as "degraded". The product should default to the
+  recommended sampler (random seed per session), keep greedy for the CLI
+  benchmark, and expose role (bass / drums / other / combinations, default
+  bass+drums).
+
 ## 2. Why these choices
 
 - **Keep the audio path exactly as verified.** The GUI must not add work to
@@ -206,6 +225,78 @@ from a portable folder.
   requirements) + optional shortcut; an Inno Setup wrapper can come later.
 - Acceptance: copy the folder to a clean machine -> `start.cmd` -> download
   weights in-app -> pick input/output -> sound out of the speakers.
+
+### Stage F - v0.2 usability: weights location, style prompt (requested 2026-12-20)
+
+- **F1 weights folder picker.** Config key `weights_dir` (empty = default
+  `ROOT/weights` or `data/weights` in portable mode). In the window: a "Weights
+  folder..." button (`filedialog.askdirectory`) with two actions - "Download
+  here" (runs `host.setup` into that folder) and "Use this folder" (runs
+  `check_weights`, shows which files are present/valid, enables Start on a
+  valid folder). `host.config.weights_dir()` precedence: explicit CLI
+  `--weights` > `MRT3_WEIGHTS` > `config.weights_dir` > `<ROOT>/weights`
+  (portable: `<ROOT>/data/weights`). `setup.py`, `doctor.py`, `gui.py` all
+  resolve through the same helper. Test with a copied/renamed weights folder.
+  Note: moving weights between drives is the user's file copy - the app only
+  verifies size + sha256 (verification of 4.86 GB takes ~20 s on this machine;
+  keep it off the Tk thread and show progress).
+- **F2 style prompt (text -> MusicCoCa tokens).** Sources and provenance:
+  `google/magenta-realtime-3` repo, directory `resources/musiccoca/`:
+  `text_encoder.tflite` (419 MB), `mapper.tflite` (86 MB),
+  `pretrained_vector_quantizer.tflite` (72 MB), `spm.model` (527 kB) for the
+  text path; `audio_preprocessor.tflite` (8.7 MB) + `music_encoder.tflite`
+  (371 MB) are only needed for audio style prompts (not in F2). Implementation
+  follows the upstream `magenta_rt/musiccoca.py` text path: SentencePiece encode
+  lowercased prompt, `text_encoder.tflite` -> embedding, `mapper.tflite`
+  (seeded noise) -> audio-space embedding, L2-normalize,
+  `pretrained_vector_quantizer.tflite` -> 12 RVQ tokens. Upstream default
+  style resolution = first 4 tokens, remainder `-1` masked (matches the
+  validated preset `[646, 985, 132, 124] + [-1]*8`, which came from the model
+  card example); resolution is a config value (1..12). Empty prompt = no style
+  claim or the preset - decide by listening test.
+  - Pinned `google/magenta-realtime-3` revision
+    `d432ee581d834114ee99e1b11cca1b1d91f5b61b`; HF API (2026-12-20) gives:
+    `text_encoder.tflite` 418,674,324 B sha256 `e1222e3418cbe8cc2623939571bae8e9ab6f0d511404b0d83da69f4e6e11b272`;
+    `mapper.tflite` 86,166,664 B sha256 `2f9743cc8f121a588b69c7f4d79a2a4111ce81864cbde8830054cd5e97f3d717`;
+    `pretrained_vector_quantizer.tflite` 72,422,108 B sha256 `7a8a19e2119ad405818eae84a331a970f1a582b3389d4bfd27814f75b455a444`;
+    `spm.model` 517,448 B sha256 `ff325a99b61ba5726cf6437cde6eefbb633dbaa363a684f7a97ed99b55202cca`;
+    audio path only: `audio_preprocessor.tflite` 8,729,640 B sha256
+    `656ca4c358451c2b85932e66efcfd2ba62492f4435953d775bfc1d3c08329a30`,
+    `music_encoder.tflite` 370,935,584 B sha256
+    `0d4501af799834e383d904c34ee826c61eb53c69682bf15a981a46c1bb32793a`.
+    Text path total 577,780,544 B (~578 MB).
+  - New pinned download group in `host/setup.py` (revision of
+    `google/magenta-realtime-3` to be pinned, sizes + sha256 recorded on this
+    machine); extra pip packages `ai-edge-litert`, `sentencepiece` (CPU only,
+    check Windows cp310 wheels exist); `host/prompt.py` wrapper with lazy
+    interpreter load (text path only when no audio-prompt files exist).
+    Checked 2026-12-20 with `pip install --dry-run --only-binary=:all:`:
+    `ai-edge-litert 2.4.1` and `sentencepiece 0.2.3` have cp310 win_amd64
+    wheels (pulls flatbuffers, protobuf, ml_dtypes, tqdm, colorama,
+    backports.strenum; numpy stays 2.2.6). Verify real inference on a prompt
+    and that tokenization is deterministic.
+  - Engine: `RealtimeEngine.set_style(tokens)` -> `eng.set_controls(style=...)`
+    + `eng._refresh()` on the main/worker boundary before the next replay; the
+    captured graph copies `s_base` into `s_cond` every frame and reads
+    `s_temp/s_topk/s_alpha/s_guidance` as inputs, so no re-capture is needed.
+    Verify tokens -> conditioning -> graph replay ordering and that step time
+    is unchanged; test switching the prompt mid-session.
+  - GUI: prompt entry + Apply/Enter (uses current prompt at Start; Apply while
+    running updates live), plus optional role picker (bass / drums / other /
+    bass+drums / ... default bass+drums) and sampler info. Tokenization takes
+    well under 1 s on CPU; run it in a background thread like the other
+    actions. Session JSON records the prompt text, tokens, role and sampler.
+  - Acceptance: `doctor.cmd` reports the prompt model; a prompt changes the
+    generated style audibly in a short recorded session; a 30-minute GUI run
+    with one or more prompt changes has the same realtime numbers as Stage C;
+    provenance/licenses updated (MusicCoCa resources CC-BY-4.0 from
+    `google/magenta-realtime-3`, copied into NOTICE/About).
+- **F3 sampler defaults.** Product default `top_k=30, temperature=1.0,
+  cfg_musiccoca=1.4, cfg_audio=0.6, cfg_role=3.6` (model card recommendation),
+  random seed per session (shown and stored in session JSON so a run can be
+  reproduced); CLI benchmark keeps `top_k=1, seed=0`. Re-measure the 30-minute
+  GUI numbers after the change (sampling cost must stay inside the graph
+  budget) and compare recordings with prompt + recommended sampler.
 
 ### Stage E - later model/host work (not blocking the app)
 
