@@ -24,7 +24,7 @@ verified token-for-token against the JAX original. Nothing was ported from MLX:
 | Model on CUDA, streaming, real time | ✅ done |
 | int4 quantization + CUDA graphs | ✅ done, bit-exact with eager |
 | Windows host (WASAPI exclusive, ring buffer, MMCSS) | ✅ verified, 0 underruns/overruns in a 30-min session |
-| Product app (window, setup, install) | planned - see [`APP_PLAN.md`](APP_PLAN.md) |
+| Desktop app v0.1 (Tkinter window, weight setup, doctor, `.cmd` launchers) | ✅ implemented; 30-min GUI validation below |
 
 ## Measurements (40 ms budget per frame, 25 fps)
 
@@ -63,9 +63,51 @@ before the output queue fills to its gate; **193 ms** estimate for file input.
 loopback measured the Realtek path; the live session ran on SADES - same
 magnitude, different driver.
 
+## App (v0.1)
+
+A local Windows desktop app around the verified host - no launcher ecosystem,
+no admin rights, no Pinokio. From the repository folder (Python 3.10 with
+tkinter installed):
+
+```
+install.cmd    one-time: creates .venv-cu130 with the pinned cu130 packages
+setup.cmd      downloads the two weight files (4.9 GB) from the pinned HF
+               revision into weights\, resumes partial files, verifies size
+               and sha256, prints the CC-BY-4.0 attribution
+doctor.cmd     pre-flight: GPU/VRAM, CUDA, int4 tensor-core op, weights, WASAPI
+start.cmd      opens the window
+```
+
+In the window:
+
+- **Audio devices**: pick the output (speakers) and input (microphone) from the
+  WASAPI 48 kHz endpoints listed by name; Refresh re-enumerates after a
+  hot-plug. The choice is saved in `%APPDATA%\mrt3-a2a\config.json` (next to
+  the app in a portable folder) and restored on the next launch; a mono
+  microphone is opened as 1 channel and duplicated to stereo.
+- **Session**: mode radio (low latency default; quality marked experimental
+  and not real-time on this GPU), output queue 4 frames (default, validated) or
+  3 frames (lower latency), record-output checkbox, Start / Stop.
+- **Model load** happens on the first Start in a background thread (~10-30 s,
+  ~6.5 GB VRAM) and the engine is reused for later Start/Stop runs.
+- **Status** (polled every 250 ms from the Tk main loop; the audio path is
+  untouched): elapsed, step p50/p95/max and frames over 45 ms, underruns,
+  overruns/xruns, dropped input ms, estimated end-to-end latency, queue fill,
+  VRAM.
+- **Saved sessions**: `%APPDATA%\mrt3-a2a\sessions\YYYYMMDD_HHMMSS.json` (same
+  schema as the CLI results; plus `.wav` when recording). Closing the window
+  while running stops the audio, saves the session and releases the device.
+- **Download weights** fetches and verifies the weights in-app if `setup.cmd`
+  was skipped; **Doctor** shows the pre-flight report; **About** shows NOTICE
+  (Apache-2.0 code, CC-BY-4.0 weights, no affiliation with Google or Magenta).
+
+The CLI (`python -m host.app live ...`) remains the headless benchmark and
+writes to `results/` as before.
+
 ## Running
 
-Weights from HF are required (4.5 GB):
+Weights from HF are required (4.5 GB) - `setup.cmd` above downloads and
+verifies them; the manual alternative is:
 
 ```bash
 huggingface-cli download magenta-community/magenta-realtime-3 \
@@ -96,7 +138,15 @@ Environment: Python 3.10, torch 2.14.1+cu130, torchao 0.18.0, sounddevice 0.5.6.
 ```
 audio/                   input.wav + 3 reference WAVs (listening)
 code/mrt3_torch/         PyTorch port of the model
-host/                    Windows host: engine_rt, audio_io, app, rings, metrics
+host/                    Windows host: engine_rt, audio_io, app (CLI), rings, metrics
+host/session.py          shared live session (CLI + GUI): worker, input cap, recorder
+host/gui.py              Tkinter desktop window (device pickers, status, setup)
+host/setup.py            weight download + size/sha256 verification (plain HTTPS)
+host/doctor.py           pre-flight checks (GPU, CUDA, int4 op, weights, WASAPI)
+host/config.py           app home (%APPDATA%\mrt3-a2a or portable data\), settings
+install.cmd setup.cmd doctor.cmd start.cmd findpy.cmd   launchers (pure batch)
+pyproject.toml           package metadata, pinned dependencies
+requirements-cu130.txt   pinned pip set (torch 2.14.1+cu130, torchao, ...)
 host/PLAN.md             host architecture and numbers
 host/LOOPBACK.md         cable loopback: wiring, settings, reading the numbers
 host/loopback.ps1        wrapper: .\host\loopback.ps1 (29 -> 25, --shared)
@@ -106,6 +156,7 @@ probe/                   probe_*.py, qbench*.py, download.py
 results/                 raw JSON measurements and per-frame latencies
 REPORT.md                full report
 HANDOFF.md               context handoff: decisions, pitfalls, host results
+APP_PLAN.md              app v0.1 plan and stage status
 ```
 
 `probe/probe_int4_allgraph.py` — the final pipeline (int4 + all CUDA graphs);

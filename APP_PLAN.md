@@ -72,6 +72,19 @@ platforms, PyInstaller single exe.
 
 ### Stage A - packaging, setup, doctor
 
+**Status: done 2026-12-20.** Implemented and verified on this machine:
+`requirements-cu130.txt` (pip resolves the pinned set: `torch-2.14.1+cu130` +
+`torchao 0.18.0` + `numpy 2.2.6` + `sounddevice 0.5.6` + `soundfile 0.14.0` +
+`safetensors 0.8.0`), `pyproject.toml` (metadata, same pins), `install.cmd`,
+`host/setup.py` (plain HTTPS + Range resume, no `huggingface_hub` dependency;
+download -> cancel at 32.5 MB -> resume from 33.5 MB -> sha256 ok tested on the
+247 MB codec file in an empty dir; corrupt size flagged), `host/doctor.py`
+(exit 0, `READY`, 0 warnings on this machine: RTX 4060 Ti 17.2 GB, int4 op ok,
+both weights sha256 verified, 5 WASAPI outputs / 2 inputs at 48 kHz),
+`host/config.py` (paths: `MRT3_A2A_HOME`, `portable.flag`, `%APPDATA%`),
+`host/engine_rt.py` weights resolution `--weights` / `MRT3_WEIGHTS` /
+`./weights` with a clear missing-files error.
+
 - `pyproject.toml`: name `mrt3-a2a-win`, `requires-python = ">=3.10"`,
   dependencies pinned to the validated set: `torch==2.14.1` from
   `https://download.pytorch.org/whl/cu130`, `torchao==0.18.0`,
@@ -98,6 +111,29 @@ platforms, PyInstaller single exe.
   `--weights` (the constructor already accepts `weights_dir`).
 
 ### Stage B - GUI (`host/gui.py`) and a shared session class
+
+**Status: implemented 2026-12-20** (validation = Stage C).
+- `host/session.py`: `LiveSession` + `worker_loop` + `FrameRecorder` +
+  `estimate()` + `friendly_error()`; `host/app.py:cmd_live` now drives
+  `LiveSession` and keeps its flags, prints and JSON schema. Null-backend CLI
+  smoke passed; error paths tested (bad output / bad input / wrong-channel
+  device -> `SessionError` with hint, streams released).
+- `host/gui.py`: Tkinter window with output/input WASAPI-48k combos (Refresh,
+  default = last used > SADES > system default), mono-input note, mode radio
+  (lowlatency default, quality marked experimental), buffer 4/3, record
+  checkbox, Start/Stop, Download weights (in-app progress + verification),
+  Doctor dialog, About (NOTICE), live status panel polled every 250 ms, message
+  line. Background threads for model load / download / doctor talk to Tk only
+  through a queue. Window-close while running stops and saves the session.
+- Launchers: `findpy.cmd` (runtime > `.venv-cu130` > `.venv`), `install.cmd`,
+  `setup.cmd`, `doctor.cmd`, `start.cmd` (pure batch, no `.ps1`).
+- Driven tests (temp `MRT3_A2A_HOME`): Start -> model load (~10 s, window
+  responsive) -> 8 s recorded session -> Stop (JSON + WAV, 0 underruns) ->
+  Start again without reload (immediate, 0 underruns) -> close while running
+  (JSON saved); missing-weights Start shows the message and does not load;
+  config persisted across runs.
+- Screenshot checked visually: compact window, SADES out 22 / mic 23 selected,
+  mono-microphone note shown.
 
 - Extract the live-session body from `host/app.py:cmd_live` into a reusable
   `host/session.py:LiveSession` used by both CLI and GUI: ring buffers,

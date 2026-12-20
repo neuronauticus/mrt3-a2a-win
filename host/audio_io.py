@@ -173,16 +173,28 @@ class LiveStream:
                                            extra_settings=extra_out, **common)
         if self.istream is None and self.ostream is None:
             raise SystemExit("no audio device selected")
-        if self.istream is not None:
-            self.istream.start()
-        if self.ostream is not None:
-            self.ostream.start()
+        try:
+            if self.istream is not None:
+                self.istream.start()
+            if self.ostream is not None:
+                self.ostream.start()
+        except Exception:
+            # e.g. the output endpoint is busy in exclusive mode: release the
+            # input stream that was already started before reporting the error
+            self.stop()
+            raise
 
     def stop(self) -> None:
         for s in (self.istream, self.ostream):
             if s is not None:
-                s.stop()
-                s.close()
+                try:
+                    s.stop()
+                except Exception:
+                    pass
+                try:
+                    s.close()
+                except Exception:
+                    pass
         self.istream = self.ostream = None
         if self._mmcss_in:
             release_mmcss(self._mmcss_in)

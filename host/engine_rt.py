@@ -13,6 +13,7 @@ The numeric result is identical to the probe (same kernels, same order).
 """
 from __future__ import annotations
 
+import os
 import sys
 import time
 from pathlib import Path
@@ -248,6 +249,16 @@ def quantize_model(model, dtype, depth_int4: bool) -> None:
     _QUANTIZED = True
 
 
+def resolve_weights_dir(weights_dir=None) -> Path:
+    """Explicit argument > $MRT3_WEIGHTS > <project>/weights."""
+    if weights_dir:
+        return Path(weights_dir)
+    env = os.environ.get("MRT3_WEIGHTS")
+    if env:
+        return Path(env)
+    return ROOT / "weights"
+
+
 # --------------------------------------------------------------------------
 # engine
 # --------------------------------------------------------------------------
@@ -267,7 +278,14 @@ class RealtimeEngine:
         self.dec_warm = 1
         self.zeros = np.zeros((FRAME, 2), np.float32)
 
-        weights = Path(weights_dir) if weights_dir else ROOT / "weights"
+        weights = resolve_weights_dir(weights_dir)
+        self.weights_dir = weights
+        missing = [f for f in ("mrt3_base.safetensors", "spectrostream.safetensors")
+                   if not (weights / f).is_file()]
+        if missing:
+            raise FileNotFoundError(
+                f"model weights missing in {weights}: {', '.join(missing)}. "
+                f"Run setup (setup.cmd or python -m host.setup) or pass --weights.")
 
         t0 = time.perf_counter()
         patch_stft()

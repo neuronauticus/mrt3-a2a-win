@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -23,13 +22,11 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from host.audio_io import (SAMPLE_RATE, CHANNELS, LiveStream, NullBackend, StreamConfig,
-                           device_label, hostapi_name, list_devices, resolve_device)
+from host.audio_io import (SAMPLE_RATE, CHANNELS, device_label, hostapi_name,
+                           list_devices, resolve_device)
 from host.engine_rt import FRAME, RealtimeEngine
-from host.metrics import SessionMetrics, describe, write_json
-from host.rings import SampleRing
-
-RING_SECONDS = 3.0
+from host.metrics import describe, write_json
+from host.session import LiveSession, SessionError
 
 
 # --------------------------------------------------------------------------
@@ -44,7 +41,7 @@ def cmd_render(args) -> None:
     assert sr == SAMPLE_RATE, f"expected 48 kHz, got {sr}"
     n = args.frames or int(wav.shape[0] // FRAME)
     t0 = time.perf_counter()
-    eng = RealtimeEngine(mode=args.mode)
+    eng = RealtimeEngine(weights_dir=args.weights, mode=args.mode)
     print(f"[render] engine ready in {time.perf_counter() - t0:.1f}s", flush=True)
 
     out = np.zeros((n * FRAME, CHANNELS), np.float32)
@@ -66,56 +63,8 @@ def cmd_render(args) -> None:
 
 
 # --------------------------------------------------------------------------
-def _boost_thread() -> None:
-    """Raise the worker above the audio callback (but below realtime)."""
-    try:
-        import ctypes
-        k32 = ctypes.WinDLL("kernel32")
-        k32.SetThreadPriority(k32.GetCurrentThread(), 2)  # THREAD_PRIORITY_HIGHEST
-    except Exception:
-        pass
-
-
-def _worker(engine, in_ring, out_ring, metrics, target_frames, stop_evt,
-            src, src_pos, max_in_lag_frames=3, debug_stall_ms=0.0):
-    _boost_thread()
-    frame = np.zeros((FRAME, CHANNELS), np.float32)
-    stall_at = (time.perf_counter() + 2.0) if debug_stall_ms > 0 else None
-    while not stop_evt.is_set():
-        if stall_at is not None and time.perf_counter() >= stall_at:
-            time.sleep(debug_stall_ms / 1e3)
-            stall_at = None
-        if out_ring.available() >= target_frames * FRAME:
-            time.sleep(0.0005)
-            continue
-        # Input latency is a random walk: a stall can leave the microphone
-        # ring with hundreds of ms of old audio, and the output pacing alone
-        # never drains it (average input and output rates are both 48 kHz).
-        # Drop whole old frames above the high-water mark to bound end-to-end
-        # latency; counted in metrics.in_drop_frames and reported in the JSON.
-        if max_in_lag_frames > 0:
-            avail = in_ring.available()
-            if avail > max_in_lag_frames * FRAME:
-                drop = ((avail - FRAME) // FRAME) * FRAME
-                metrics.in_drop_frames += in_ring.discard_oldest(drop)
-        if in_ring.available() < FRAME and src is not None:
-            end = src_pos + FRAME
-            if end <= src.shape[0]:
-                block = src[src_pos:end]
-            else:
-                block = np.concatenate([src[src_pos:], src[:end - src.shape[0]]])
-            src_pos = end % src.shape[0]
-            in_ring.write(block)
-        if not in_ring.read_frame(frame):
-            time.sleep(0.0005)
-            continue
-        in_before = in_ring.available() + 1
-        out_before = out_ring.available()
-        out, ms = engine.step_timed(frame)
-        out_ring.write(out)
-        metrics.add_step(ms, in_before, out_before)
-
-
+# The live pipeline (rings, worker, input-lag cap) lives in host/session.py
+# and is shared by this CLI benchmark and the GUI.
 def cmd_live(args) -> None:
     import soundfile as sf
 
@@ -132,62 +81,32 @@ def cmd_live(args) -> None:
     if not args.null and args.inp is not None:
         in_dev = resolve_device(args.inp, "input")
 
-    in_ring = SampleRing(int(RING_SECONDS * SAMPLE_RATE))
-    out_ring = SampleRing(int(RING_SECONDS * SAMPLE_RATE))
-    metrics = SessionMetrics()
-
     t0 = time.perf_counter()
-    engine = RealtimeEngine(mode=args.mode)
-    vram_start = engine.vram
+    engine = RealtimeEngine(weights_dir=args.weights, mode=args.mode)
     print(f"[live] engine ready in {time.perf_counter() - t0:.1f}s | {engine.vram}",
           flush=True)
 
-    cfg = StreamConfig(out_device=out_dev, in_device=in_dev,
-                       blocksize=args.blocksize, exclusive=not args.shared)
-    if args.null:
-        backend = NullBackend(in_ring, out_ring, metrics, blocksize=args.blocksize,
-                              input_source=src if in_dev is None else None)
-    else:
-        backend = LiveStream(cfg, in_ring, out_ring, metrics)
-
-    stop_evt = threading.Event()
-    # With a real microphone the callback feeds the ring; otherwise the worker
-    # tops it up from the file (or the null backend does it at real time).
-    feed_src = src if (src is not None and in_dev is None and not args.null) else None
-    src_pos = 0
-    th = threading.Thread(target=_worker, name="mrt3-worker", daemon=True,
-                          args=(engine, in_ring, out_ring, metrics,
-                                args.buffer_frames, stop_evt, feed_src, src_pos,
-                                args.max_in_lag_frames, args.debug_stall_ms))
+    session = LiveSession(
+        engine, out_dev, in_dev, mode=args.mode, blocksize=args.blocksize,
+        buffer_frames=args.buffer_frames, max_in_lag_frames=args.max_in_lag_frames,
+        input_source=src, null=args.null, exclusive=not args.shared,
+        prime=args.prime, debug_stall_ms=args.debug_stall_ms)
 
     print(f"[live] mode={args.mode} block={args.blocksize} "
           f"buffer={args.buffer_frames} frames "
           f"| out={device_label(out_dev)} in={device_label(in_dev)}", flush=True)
-
-    # Prime the output queue before playback starts: without this the queue
-    # depth is set by (40 ms - step time) and jitter immediately eats it.
-    prime = args.prime if args.prime >= 0 else args.buffer_frames
-    if prime:
-        t_prime = time.perf_counter()
-        silence = np.zeros((FRAME, CHANNELS), np.float32)
-        for _ in range(prime):
-            y, _ms = engine.step_timed(silence)
-            out_ring.write(y)
-        print(f"[live] primed {prime} frames in "
-              f"{time.perf_counter() - t_prime:.2f}s", flush=True)
-
-    backend.start()
-    th.start()
-    lat = backend.latency_ms()
+    try:
+        session.start()
+    except SessionError as e:
+        raise SystemExit(f"[live] error: {e}")
+    lat = session.driver_latency
     print(f"[live] driver latency in/out {lat[0]:.1f}/{lat[1]:.1f} ms", flush=True)
 
     t_start = time.perf_counter()
-    time.sleep(1.0)          # let the pipeline fill; ignore startup xruns
-    metrics.mark()
     try:
         while time.perf_counter() - t_start < args.seconds:
             time.sleep(5.0)
-            s = metrics.summary()
+            s = session.snapshot()
             el = time.perf_counter() - t_start
             print(f"[live] {el:5.1f}s  step p50 {s['steps'].get('p50', 0):5.1f} "
                   f"p95 {s['steps'].get('p95', 0):5.1f}  "
@@ -195,41 +114,18 @@ def cmd_live(args) -> None:
                   f"overrun {s['overrun_frames']}  fill in/out "
                   f"{s['in_fill_frames'].get('p50', 0):.0f}/{s['out_fill_frames'].get('p50', 0):.0f}",
                   flush=True)
+            if s["status"] == "error":
+                print(f"[live] worker error: {s['error']}", flush=True)
+                break
     except KeyboardInterrupt:
         print("\n[live] interrupted", flush=True)
     finally:
-        stop_evt.set()
-        th.join(timeout=3.0)
-        backend.stop()
+        res = session.stop()
 
-    res = metrics.summary()
-    res["vram_start"] = vram_start
-    res["vram_end"] = engine.vram
-    print(f"[live] vram start {vram_start} -> end {engine.vram}", flush=True)
+    print(f"[live] vram start {res['vram_start']} -> end {res['vram_end']}", flush=True)
     if res.get("in_drop_frames"):
         print(f"[live] dropped {res['in_drop_frames'] / SAMPLE_RATE * 1e3:.0f} ms "
               f"of old microphone audio to bound input latency", flush=True)
-    drv_in, drv_out = lat
-    step = res["steps"].get("p50", 0)
-    in_f = res["in_fill_frames"].get("p50", 0)
-    out_f = res["out_fill_frames"].get("p50", 0)
-    # conservative estimate: samples already waiting on input + processing +
-    # output queue + one algorithmic frame (input lags output by 1 frame)
-    res["estimate"] = {
-        "step_p50_ms": step,
-        "in_wait_ms": round(max(0.0, in_f - FRAME) / FRAME * 40.0, 1),
-        "out_queue_ms": round(out_f / FRAME * 40.0, 1),
-        "algorithmic_ms": 40.0,
-        "driver_in_ms": drv_in,
-        "driver_out_ms": drv_out,
-        "end_to_end_ms": round(max(0.0, in_f - FRAME) / FRAME * 40.0 + step
-                               + out_f / FRAME * 40.0 + 40.0 + drv_in + drv_out, 1),
-    }
-    res["devices"] = {"out": device_label(out_dev), "in": device_label(in_dev)}
-    res["mode"] = args.mode
-    res["blocksize"] = args.blocksize
-    res["buffer_frames"] = args.buffer_frames
-    res["cpu_load_pct"] = round(100 * backend.cpu_load(), 1)
 
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     tag = "null" if args.null else "wasapi"
@@ -516,9 +412,11 @@ def main() -> None:
     p.add_argument("--frames", type=int, default=0)
     p.add_argument("--warm", type=int, default=20)
     p.add_argument("--float", action="store_true")
+    p.add_argument("--weights", default=None, help="weights directory (default: $MRT3_WEIGHTS or ./weights)")
     p.set_defaults(fn=cmd_render)
 
     p = sub.add_parser("live")
+    p.add_argument("--weights", default=None, help="weights directory (default: $MRT3_WEIGHTS or ./weights)")
     p.add_argument("--out", default=None, help="output device index or name")
     p.add_argument("--in", dest="inp", default=None, help="input device index or name")
     p.add_argument("--input-wav", default=None)

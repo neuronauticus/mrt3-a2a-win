@@ -1,0 +1,9 @@
+# Pinned package set validated on RTX 4060 Ti 16 GB (2026-12-19/20).
+# torch comes from the PyTorch cu130 index; everything else from PyPI.
+--extra-index-url https://download.pytorch.org/whl/cu130
+torch==2.14.1+cu130
+torchao==0.18.0
+numpy==2.2.6
+sounddevice==0.5.6
+soundfile==0.14.0
+safetensors==0.8.0

@@ -1,11 +1,18 @@
 # environments
 .venv/
+.venv-cu130/
 **/__pycache__/
 *.pyc
 
 # weights (4.5 GB) — download from HF: magenta-community/magenta-realtime-3
 weights/
 code/.cache/
+*.part
+
+# portable build runtime / local user data (portable.flag mode)
+runtime/
+data/
+dist/
 
 # intermediate audio dumps (keep the 4 reference files in audio/)
 out/*
