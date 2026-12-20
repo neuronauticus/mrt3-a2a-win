@@ -39,7 +39,8 @@ quiet machine, SADES WASAPI out 22 / mic 23, lowlatency, queue 4):
   20.8 ms median over three 15-chirp runs, 15/15, std 0.6-0.8 ms.
 
 Quality mode is marginal on this machine (35-39 ms p50 under background load).
-Next: moving the audio path out of Python.
+Next: turn the verified host into a usable app - packaging, weight setup,
+Tkinter window, 30-minute GUI validation. Plan: `APP_PLAN.md`.
 Implementation and numbers - §6.6, `host/PLAN.md`.
 
 ---
@@ -362,6 +363,12 @@ three-run summary `results/results_host_loopback_runs.json`.
 
 Practical conclusion: **the product mode on this machine is lowlatency**; quality
 requires moving the audio path out of Python (the GIL on 10-ms callbacks).
+
+Next product step: `APP_PLAN.md` - Stage A (packaging, pinned deps, weight
+setup, doctor), Stage B (`host/session.py` shared session + `host/gui.py`
+Tkinter window + `.cmd` launchers), Stage C (30-minute GUI validation, buffer 3
+trial, v0.1), Stage D (Pinokio/portable distribution), Stage E (adaptive queue,
+C extension for quality mode, LM fusion).
 
 ---
 

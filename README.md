@@ -5,9 +5,12 @@ runs in real time on consumer Ada hardware: W4A16 weight quantization
 (`_weight_int4pack_mm`, group size 32) plus CUDA graphs on all three stages
 (encoder / LM / decoder). Measured 34 ms p50 (quality mode) and 28 ms p50
 (low-latency mode) per 40 ms frame. The Windows audio host is implemented as
-well: WASAPI exclusive, 0 underruns in 30-second sessions, 171 ms end-to-end
-on the microphone path (audio path replaced by a measured cable loopback) and
-193 ms estimate for file input.
+well: WASAPI exclusive, **0 underruns/overruns in a 30-minute session**
+(p50 27.5 / p95 28.1 ms per frame, VRAM flat). Steady-state end-to-end latency
+is 242 ms on the microphone path, 150 ms of which is the deliberate 4-frame
+output queue (30-second runs read 171 ms before the queue fills; file input
+estimates 193 ms). Input latency is bounded: microphone audio older than
+120 ms is discarded.
 
 The model is the PyTorch port
 [`magenta-community/magenta-realtime-3`](https://huggingface.co/magenta-community/magenta-realtime-3),
@@ -20,7 +23,8 @@ verified token-for-token against the JAX original. Nothing was ported from MLX:
 |---|---|
 | Model on CUDA, streaming, real time | ✅ done |
 | int4 quantization + CUDA graphs | ✅ done, bit-exact with eager |
-| Windows host (WASAPI exclusive, ring buffer, MMCSS) | ✅ works, 0 underruns in 30 s |
+| Windows host (WASAPI exclusive, ring buffer, MMCSS) | ✅ verified, 0 underruns/overruns in a 30-min session |
+| Product app (window, setup, install) | planned - see [`APP_PLAN.md`](APP_PLAN.md) |
 
 ## Measurements (40 ms budget per frame, 25 fps)
 
@@ -42,16 +46,21 @@ Host (SADES Dazzle, WASAPI exclusive, block 480):
 | lowlatency, file→output, queue 3 | 30.2 | 33.7 | 0 |
 | lowlatency, mic→output, queue 4 | 30.2 | 34.6 | 0 |
 | quality, file→output, queue 2 | 35.7 | 41.8 | 20 ms |
+| **lowlatency, mic→output, queue 4, 30 min** | **27.5** | **28.1** | **0 (0 overrun, 0 xrun)** |
 
 Cable loopback (Realtek WDM-KS output 29 -> WASAPI shared microphone 25, 15
 chirps per run): round trip median 21.6 / 21.3 / 20.8 ms, std 0.6-0.8 ms,
 15/15 chirps detected (best z 31-32). The tool measures callback-to-callback wall
 time, which is what replaces the driver pair in the live estimate.
 
-End-to-end: **171 ms** on the microphone path (queue 80 ms + algorithmic frame
-40 ms + step 30.2 ms + measured audio path 20.8 ms; 171-172 ms across runs) and
-193 ms estimate for file input (output driver latency still estimated). The
-loopback measures the Realtek path; the live session ran on SADES - same
+End-to-end: **242 ms** steady state on the microphone path in the 30-minute
+run (27.5 step + 0 input wait + 150 output queue + 40 algorithmic frame +
+24.7 driver 12.0/12.7; queue 4 frames). Thirty-second runs read **171 ms**
+before the output queue fills to its gate; **193 ms** estimate for file input.
+`--buffer-frames 3` moves the queue term to ~110 ms (e2e ~200 ms) pending a
+30-minute confirmation. The input-lag cap discarded 240 ms of mic audio in
+30 min (0.013%) and kept the input backlog at 30 ms median / 80 ms max. The
+loopback measured the Realtek path; the live session ran on SADES - same
 magnitude, different driver.
 
 ## Running
@@ -113,8 +122,10 @@ repository root, so they can be run from any directory).
   results.
 - [`host/PLAN.md`](host/PLAN.md) — host architecture, live measurements and
   conclusions.
-- [`host/LOOPBACK.md`](host/LOOPBACK.md) — cable loopback: how to wire output
+- [`host/LOOPBACK.md`](host/LOOPBACK.md) - cable loopback: how to wire output
   to input and measure the real path latency.
+- [`APP_PLAN.md`](APP_PLAN.md) - plan to turn the verified host into a usable
+  Windows app: packaging, GUI, validation, distribution.
 
 ## Licenses and attribution
 

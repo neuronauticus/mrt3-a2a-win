@@ -220,11 +220,16 @@ Measurements (SADES Dazzle, exclusive, 48 kHz stereo, block 480):
    a 30-minute session with 0 underruns in lowlatency; ~~cable loopback~~ -
    done: 20.8-21.6 ms, 15/15 chirps; ~~30-minute stability~~ - done: VRAM flat,
    64 °C, 0 underruns/overruns/xruns.
-2. Move the audio path out of Python (C++/Rust host) — bring quality mode back
-   into budget and remove the GIL jitter.
-3. GPTQ/AWQ for big/depth; repeat teacher-forced and blind listening.
-4. Medium mode: int4 only in the depth FFN, attention bf16.
-5. Optional: fusion/compile for the LM, a Pinokio launcher for packaging.
+2. Product app v0.1: packaging (`pyproject.toml`, pinned `cu130` deps,
+   `install.cmd`), weight setup with verification, `doctor`, a Tkinter window
+   around the existing host (`host.gui` + shared `host.session`), then a
+   30-minute GUI validation; see [`APP_PLAN.md`](APP_PLAN.md).
+3. Move the audio path out of Python (C++/Rust host or C extension for the
+   rings) - bring quality mode back into budget and remove the GIL jitter.
+4. GPTQ/AWQ for big/depth; repeat teacher-forced and blind listening.
+5. Medium mode: int4 only in the depth FFN, attention bf16.
+6. Optional: fusion/compile for the LM, a Pinokio 1-click launcher for
+   distribution (after v0.1).
 
 ## 8. Files
 
