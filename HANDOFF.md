@@ -367,8 +367,9 @@ requires moving the audio path out of Python (the GIL on 10-ms callbacks).
 Next product step: `APP_PLAN.md` - Stage A (packaging, pinned deps, weight
 setup, doctor), Stage B (`host/session.py` shared session + `host/gui.py`
 Tkinter window + `.cmd` launchers), Stage C (30-minute GUI validation, buffer 3
-trial, v0.1), Stage D (Pinokio/portable distribution), Stage E (adaptive queue,
-C extension for quality mode, LM fusion).
+trial, v0.1), Stage D (independent install / portable folder with bundled
+CPython, no Pinokio), Stage E (adaptive queue, C extension for quality mode,
+LM fusion).
 
 ---
 

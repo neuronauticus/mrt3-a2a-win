@@ -228,8 +228,9 @@ Measurements (SADES Dazzle, exclusive, 48 kHz stereo, block 480):
    rings) - bring quality mode back into budget and remove the GIL jitter.
 4. GPTQ/AWQ for big/depth; repeat teacher-forced and blind listening.
 5. Medium mode: int4 only in the depth FFN, attention bf16.
-6. Optional: fusion/compile for the LM, a Pinokio 1-click launcher for
-   distribution (after v0.1).
+6. Optional: fusion/compile for the LM. Distribution is independent install
+   or a portable folder with a bundled CPython runtime (no Pinokio); see
+   [`APP_PLAN.md`](APP_PLAN.md) Stage D.
 
 ## 8. Files
 

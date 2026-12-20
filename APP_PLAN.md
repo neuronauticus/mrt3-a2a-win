@@ -14,26 +14,30 @@ download, a window and an honest error path.
 
 ## 1. Target for v0.1
 
-A local Windows desktop app (working name "MRT3 A2A", repo `mrt3-a2a-win`)
-for one use case: connect a microphone, hear the accompaniment.
+A local, self-contained Windows desktop app (working name "MRT3 A2A", repo
+`mrt3-a2a-win`, planned home `github.com/neuronauticus/mrt3-a2a-win`) for one
+use case: connect a microphone, hear the accompaniment. No launcher ecosystem:
+the build is installed on its own or runs from a portable folder.
 
 User flow on a machine with an NVIDIA GPU and 12+ GB VRAM:
 
-1. `install.cmd` - create/refresh the Python environment and install the
-   pinned dependencies.
-2. `setup.cmd` (or the app's first-run dialog) - download the two weight files
+1. `install.cmd` (or the portable folder's `start.cmd`) - bring up the Python
+   environment / bundled runtime with the pinned dependencies.
+2. `setup.cmd` or the in-app first-run dialog - download the two weight files
    (4.5 GB) from the pinned HF revision, verify them, show the CC-BY-4.0
    attribution.
-3. `start.cmd` - open the app window: pick input/output devices, mode
-   (lowlatency default; quality marked experimental), buffer (4 frames
-   default, 3 optional), record toggle; Start/Stop.
+3. `start.cmd` - open the app window: **pick the audio input and output
+   devices** (hard requirement for v0.1; WASAPI 48 kHz, mono mics like the
+   SADES one are opened mono and duplicated to stereo), mode (lowlatency
+   default; quality marked experimental), buffer (4 frames default, 3
+   optional), record toggle; Start/Stop.
 4. Live status: elapsed time, step p50/p95/max, underruns/overruns, discarded
    input ms, estimated end-to-end ms, VRAM, queue fills. On Stop the session
    JSON (same schema as `results_host_live_*`) and, if enabled, the output WAV
    are saved; the app can be started again without a model reload.
 
-Not in v0.1: ASIO, input monitor/gain, stereo input, tuning UI, auto-update,
-non-Windows platforms, PyInstaller single exe.
+Not in v0.1: ASIO, input monitor/gain, tuning UI, auto-update, non-Windows
+platforms, PyInstaller single exe.
 
 ## 2. Why these choices
 
@@ -47,10 +51,19 @@ non-Windows platforms, PyInstaller single exe.
 - **Do not rename/move the `host/` package now**: README, HANDOFF, REPORT and
   results refer to it. Add modules beside `host/app.py` and keep the CLI as the
   headless benchmark.
-- **Python environment stays a venv**: PyInstaller with torch cu130 (several
-  GB) is fragile and saves no installation time in practice. A Pinokio
-  launcher is a distribution step on top of the same `host.gui` entry point
-  (Stage D).
+- **Independent install or portable, no Pinokio** (decided 2026-12-20): the
+  app must not depend on any launcher ecosystem. Two lanes on the same
+  `host.gui` entry point: (a) `install.cmd` creates a venv with the pinned
+  packages (`start.cmd` runs it); (b) a portable folder ships a relocatable
+  CPython runtime with the pinned cu130 stack - no system Python, no admin
+  rights, weights downloaded on first run. PyInstaller with torch cu130 is
+  fragile; a bundled full CPython (python-build-standalone) is the reliable
+  portable route (Stage D).
+- **Audio device choice is in the window**: input and output pickers list
+  WASAPI 48 kHz endpoints by name; the SADES microphone is mono and must be
+  opened with `channels=1` and duplicated to stereo (see `HANDOFF.md` §7).
+  The selection (with the last session's devices) is persisted in the
+  config; Refresh re-enumerates after hot-plug.
 - **Weights are never committed**: download from HF at the pinned revision,
   verify, and surface the license (Apache-2.0 code, CC-BY-4.0 weights, no
   Magenta branding).
@@ -136,12 +149,27 @@ non-Windows platforms, PyInstaller single exe.
 6. Update README (install, usage, numbers, limits), REPORT/HANDOFF, tag
    `v0.1.0`.
 
-### Stage D - distribution (after v0.1)
+### Stage D - independent distribution: portable folder + installer
 
-- Pinokio 1-click launcher (install script = `install.cmd` logic, weights
-  download, launch `host.gui`) or a portable zip with `install.cmd`;
-  attribution in the launcher.
-- Optional shortcut creation.
+No Pinokio (dropped 2026-12-20). The product must install on its own or run
+from a portable folder.
+
+- **D1 portable folder (primary):** `mrt3-a2a-win/` with `runtime/` (a
+  relocatable CPython 3.10 from python-build-standalone, x86_64 Windows),
+  the pinned cu130 packages in its `Lib/site-packages`, the app code and
+  `start.cmd`. Weights are **not** bundled: first run offers `host.setup`
+  (pinned revision, size/sha256 verification, CC-BY-4.0 notice) into
+  `weights/`. If a `portable.flag` file is present, config/sessions live
+  inside the app folder instead of `%APPDATA%\mrt3-a2a`. Ship as a zip; no
+  registry writes, no admin rights, no system Python.
+- **Verify relocation:** unzip to a path with spaces on another drive with no
+  Python on PATH, run `doctor.cmd`, `start.cmd`, Start a 5-minute session with
+  0 underruns; check NVIDIA driver requirement (CUDA runtime ships in the
+  torch wheels) and VC++ runtime DLLs. A second Windows PC is the real test.
+- **D2 light install for developers:** `install.cmd` (`.venv-cu130` + pinned
+  requirements) + optional shortcut; an Inno Setup wrapper can come later.
+- Acceptance: copy the folder to a clean machine -> `start.cmd` -> download
+  weights in-app -> pick input/output -> sound out of the speakers.
 
 ### Stage E - later model/host work (not blocking the app)
 
@@ -156,24 +184,13 @@ non-Windows platforms, PyInstaller single exe.
 ## 4. Acceptance criteria for v0.1
 
 1. From a clean checkout with RTX 4060 Ti 16 GB + Python 3.10:
-   `install.cmd` -> `setup.cmd` -> `start.cmd`, select devices, Start - sound
-   out of the speakers; no env vars, no device indices typed.
+   `install.cmd` -> `setup.cmd` -> `start.cmd`; **the user picks the audio
+   input (and output) in the window**, presses Start - sound out of the
+   speakers; no env vars, no device indices typed. The choice persists across
+   restarts and is restored after a device re-plug.
 2. 30-minute GUI lowlatency run: 0 underruns/overruns, p95 <= 38 ms, no frame
    > 45 ms, VRAM flat, session JSON delivered.
 3. App displays the estimated end-to-end latency live (200-242 ms depending
    on the chosen queue).
 4. Stop and window close return the audio device safely; restart works
-   without reloading the engine.
-5. README/NOTICE/licenses updated; weights never in git; HF revision pinned;
-   attributed as Apache-2.0 code + CC-BY-4.0 weights, no Magenta branding.
-
-## 5. Open decisions
-
-| # | Decision | Recommendation |
-|---|---|---|
-| 1 | UI toolkit | Tkinter window + `.cmd` launchers; Pinokio launcher later (Stage D) |
-| 2 | Default output queue | 4 frames now (validated, e2e 242 ms); switch to 3 frames only after the Stage C 30-min run shows 0 underruns |
-| 3 | Quality mode in UI | Keep visible but marked experimental; lowlatency default |
-| 4 | Package layout | Keep `host/`; add `host/gui.py`, `host/session.py`, `host/setup.py`, `host/doctor.py`; no rename churn |
-| 5 | Session storage | `%APPDATA%\mrt3-a2a\sessions\`; CLI results stay in `results/` |
-| 6 | Downloads | Add `huggingface_hub` to the app env or plain HTTPS with resume; pin revision `1261f15e...`, verify size + sha256 |
+   without reloading the engine.
