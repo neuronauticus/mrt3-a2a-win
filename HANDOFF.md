@@ -5,6 +5,7 @@ continue without the chat history.
 
 Date: 2026-12-10. Previous session: agent + user.
 App v0.1 (Stages A/B/C) added 2026-12-20: see section 9.
+App v0.2.0 (Stage F: weights folder, style prompt, sampler/seed) added 2026-12-21: see section 10.
 
 ---
 
@@ -523,3 +524,211 @@ without switching. Quality mode stays marked experimental in the window
   `recorder.put(out.copy())`; the writer thread owns the WAV.
 - The engine is reused across Start/Stop; `LiveSession.start()` calls
   `engine.reset()`, which zeroes the model/decoder state before priming.
+
+---
+
+## 10. App v0.2.0 (Stage F, 2026-12-21)
+
+### 10.1. What was added
+
+- `host/config.py`: `APP_VERSION = "0.2.0"`; `ROLE_NAMES = ("bass", "drums",
+  "other", "bass+drums", "bass+other", "drums+other", "bass+drums+other")`,
+  `DEFAULT_ROLE = "bass+drums"`; new config keys `role`, `prompt`,
+  `style_resolution` (1..12, default 4), `weights_dir` ("" = `<project>/weights`).
+  `weights_dir(cli)` precedence: `--weights` > `MRT3_WEIGHTS` > saved
+  `config.weights_dir` > `<project>/weights`; app home stays
+  `$MRT3_A2A_HOME` > `<project>/data` when `portable.flag` exists >
+  `%APPDATA%\mrt3-a2a`. `load_config()` normalises every new key.
+- `host/setup.py`: second pinned group, MusicCoCa text path
+  (`google/magenta-realtime-3` rev
+  `d432ee581d834114ee99e1b11cca1b1d91f5b61b`, `resources/musiccoca/`), stored
+  under `<weights>/musiccoca/` (577,780,544 B total):
+  `text_encoder.tflite` 418,674,324 B sha256
+  `e1222e3418cbe8cc2623939571bae8e9ab6f0d511404b0d83da69f4e6e11b272`;
+  `mapper.tflite` 86,166,664 B sha `2f9743cc8f121a588b69c7f4d79a2a4111ce81864cbde8830054cd5e97f3d717`;
+  `pretrained_vector_quantizer.tflite` 72,422,108 B sha `7a8a19e2119ad405818eae84a331a970f1a582b3389d4bfd27814f75b455a444`;
+  `spm.model` 517,448 B sha `ff325a99b61ba5726cf6437cde6eefbb633dbaa363a684f7a97ed99b55202cca`.
+  (An earlier truncated spm hash in setup.py was fixed and verified.)
+  `python -m host.setup --verify` checks all 6 files; `scan`/`download`/
+  `ensure_prompt_files` handle the new group; `host/doctor.py` checks weights,
+  prompt files and the optional packages (`doctor` on this machine: READY, 0
+  warnings).
+- `host/prompt.py`: MusicCoCa text path: whitespace-collapsed + lowercased
+  SentencePiece -> ids (max 127 + SOS id 1, pad 0; paddings 0.0 for used, 1.0
+  for pad) -> `text_encoder.tflite` -> 768-d raw embedding + fixed
+  `np.random.RandomState(0).randn` noise -> `mapper.tflite` -> L2 normalize ->
+  `pretrained_vector_quantizer.tflite` -> 12 RVQ tokens; resolution N keeps the
+  first N and sets the rest to -1. `encode_prompt(weights_dir, text,
+  resolution=4)` returns `{prompt, tokens, raw_tokens, resolution, dir}`; empty
+  text raises `PromptError`. Tokens deterministic, CPU only, ~0.5-0.9 s first
+  use per prompt (~0.50 s cached), lazy TFLite interpreter load; missing files
+  or packages raise `PromptError` with a user-facing message. Packages are in
+  `requirements-prompt.txt`
+  (ai-edge-litert 2.4.1, sentencepiece 0.2.3, backports.strenum 1.3.1,
+  colorama 0.4.6, flatbuffers 26.12.11, ml_dtypes 0.7.0, protobuf 7.37.1,
+  tqdm 4.70.2; numpy stays 2.2.6). `install.cmd` installs that file as an
+  optional step; `NOTICE` lists the MusicCoCa resources (CC-BY-4.0).
+- `host/engine_rt.py`: constructor/controls accept `top_k`, `temperature`,
+  `seed`, `style`, `role`; `set_style`, `set_role`, `set_controls` apply live
+  (queue pending values + call `self.eng._refresh()`, which rebuilds `s_base`
+  via `build_conditioning(cfg, style, None, role, 1.4, 0.6, 3.6)`; the graph
+  copies `s_base -> s_cond` every frame, so no recapture is needed).
+  `reset()` now does `torch.manual_seed(self.seed)` (was `0`); new
+  `reseed(seed=None)` picks a random seed 1..2e9 via `random.SystemRandom`.
+- `host/app.py` CLI: `--top-k` (default 1 = greedy benchmark), `--temperature`
+  (1.0), `--seed` (0), `--role`, `--prompt`, `--style-resolution` (4) on
+  `live` and `render`; JSON gains `controls` and `prompt_tokens`. Verified:
+  `live --null --top-k 30 --seed 42 --role bass+other --prompt "driving rock
+  drums"` -> controls seed 42, role 4, style `[705,3,679,666,-1...]`, 0
+  underruns (`results/results_host_live_lowlatency_null_20261221_114140.json`).
+- `host/gui.py`: "Weights folder..." dialog (path entry + Browse, "Use this
+  folder (verify)" runs `check_weights` + `check_prompt_files` with sha256 off
+  the Tk thread, "Download model files here (5.4 GB)" switches folder and runs
+  the download); style prompt entry + Apply + Clear + "Style tokens" spinbox
+  1..12; role combo; app sampler fixed at `top_k=30, temperature=1.0`; each
+  Start reseeds (`engine.reseed()`) and the start event / `controls.seed`
+  records it; status message shows seed; session `controls` records prompt,
+  style, style_resolution, role, top_k, temperature, seed and `events`
+  (start with style/seed, prompt with tokens/resolution/t_s, role, prompt_cleared);
+  saved prompt is restored and auto-applied in the background at startup;
+  buffer 3 label warns "may underrun under load". Window screenshot checked
+  visually (`gui_v02_shot.png` in the temp dir): all widgets fit, SADES out 22 /
+  mic 23 selected, mono-microphone note shown.
+- `host/portable.py` (Stage D builder): builds `dist/mrt3-a2a-win` from a
+  CPython 3.10 x64 with tkinter (python.org or python-build-standalone
+  `install_only` layout, defaults to the running base or
+  `%LOCALAPPDATA%/Programs/Python/Python310`; `--python-dir`, `--out`,
+  `--skip-install`, `--zip`): copies the runtime, strips non-pip site-packages
+  and test/doc dirs, upgrades pip and installs `requirements-cu130.txt` +
+  `requirements-prompt.txt` into the runtime, copies `host/*.py`,
+  `code/mrt3_torch/*.py`, launchers (`findpy/setup/doctor/start.cmd`),
+  `portable.flag`, `NOTICE`/`LICENSE`/requirements/docs; weights are not
+  bundled. **Status: smoke-tested 2026-12-21 12:15-12:18** (about 3 min):
+  `dist/mrt3-a2a-win` 3,311 MB, log `[portable] ... done.` exit 0. Tested on
+  the build machine: `doctor.cmd` with `MRT3_WEIGHTS=<project>\weights` ->
+  READY, 0 warnings (all checks ok, incl. prompt packages and 4 prompt files
+  sha256); without the env var -> NOT READY (2 failed: weights missing in
+  `<folder>\weights`, 1 warning: prompt files not downloaded) - correct;
+  `start.cmd` -> `runtime\python.exe -m host.gui`, window title
+  `MRT3 A2A 0.2.0`, responding, closed via WM_CLOSE, `data\config.json`
+  created inside the folder (portable.flag honored), `%APPDATA%\mrt3-a2a`
+  not used. Stderr shows Python 3.10 deprecation `FutureWarning` from
+  `ai-edge-litert` at import (harmless; module imports it eagerly at top).
+  NOT tested: clean machine / path with spaces / other drive, in-app download
+  inside the portable folder, `--zip`.
+
+### 10.2. Validation (2026-12-21)
+
+- Prompt tokens (`results/results_stage_f_prompt_tokens.json`), resolution 4:
+  `lo-fi hip hop with warm piano` -> `[377,469,429,468,-1...]`,
+  raw `[377,469,429,468,262,153,1014,664,467,139,404,661]`;
+  `driving rock drums` -> `[705,3,679,666,-1...]`;
+  `ambient synth pad` -> `[659,718,70,1020,-1...]`;
+  `funky bass groove` -> `[503,3,668,493,-1...]`;
+  `LO-FI  Hip Hop with warm piano!` -> `[1000,97,578,486,-1...]` (punctuation
+  kept). Deterministic; resolution 8 -> 8 tokens, 99 -> 12; empty raises
+  `PromptError: The style prompt is empty.`
+- Engine GPU test (`results/results_stage_f_engine_test.json`): `top_k=30,
+  T=1.0, seed=20261220, role drums`, preset style; 90 frames p50 29.85 / p95
+  30.89 / max 57.1 ms (one load/capture outlier); before live switch p50 29.83,
+  after 29.81, preset 29.78; VRAM 6.52/6.89/6.95 GB; live set_style/set_role
+  took effect at frame 40 (style `[17,300,901,42]`, role 1) and frame 61 back
+  to the preset; voxel tokens change every frame; `rng_offset_end=4320` for 90
+  frames. CUDA-graph RNG question closed: `register_generator_state` is a
+  deprecated no-op; the default generator offset advances on each replay
+  (16 -> 20 -> 24 -> 28 for 4 replays). No engine registration change needed.
+- Seed reproducibility (`results/results_stage_f_seed_repro.json`): same seed
+  12345 -> identical tokens and audio on re-reset; `reseed()` (got 1355387815)
+  changes the sequence; `reseed(12345)` reproduces the first run; reset keeps
+  style/role.
+- Sampler A/B (`results/results_stage_f_ab_topk.json`, one process, 3 rounds
+  of 80 frames): greedy p50 30.65 / 29.84 / 30.39 ms; `top_k=30` p50 30.16 /
+  29.94 / 30.12 ms; spikes to 43.5 ms occurred under greedy too. Recommended
+  sampler is not slower than greedy.
+- Buffer-3 vs buffer-4 probes through the GUI (`results/results_gui_probe_*.json`,
+  45 s each unless noted): e1 b4 no prompt 0 underruns, p50 29.83/p95 30.49/max
+  31.59; e2 b3 no prompt 0 underruns, p50 29.87/30.66/33.52; e3 b3 prompt
+  switch 480 underrun frames, p50 32.77/34.57/38.80; e2b b3 30 s 3,840 underrun
+  frames, p50 31.31/35.12/54.46; e2c b3 25 s with `nvidia-smi` polling 2,400
+  underrun frames, p50 30.03/39.27/53.54, GPU 2745 MHz, 71-95% util, 85-91 W
+  (not a clock ramp). GUI b3 50 s with prompt switch: 3,840 underrun frames,
+  p50 30.02/p95 31.35/max 50.24 (`results_gui_live_stage_f_prompt_20261221.json`).
+  GUI b4: 24 s with prompt switch 0 underruns, p50 32.18/33.64/36.44
+  (`results_gui_live_stage_f_prompt_b4_short_20261221.json`); 25 s with prompt
+  0 underruns, p50 30.98/32.01/32.67 (`results_gui_live_stage_f_short4.json`);
+  6 s from copied weights folder 0 underruns, p50 28.14/28.93/29.45
+  (`results_gui_stage_f_weights_folder.json`). One 20 s b4 run with recording
+  (`results_gui_live_stage_f_short3.json`) hit a busy-machine spell: p50 32.40,
+  p95 57.09, max 58.47, 77,760 underrun frames, 76,800 input frames dropped;
+  next b4 runs clean again.
+- Weights folder GUI test (`results/results_gui_stage_f_weights_folder.json`):
+  copied 4.86 GB weights + 578 MB prompt files to another folder; dialog
+  verified in 4.0 s, switched active folder and persisted `weights_dir`, released
+  the loaded engine, next Start reloaded from the copy and ran clean (150
+  frames). Bad folders rejected without switching (weights dialog test).
+- Lifecycle GUI test (`results/results_gui_stage_f_lifecycle.json`, clean
+  rerun at 12:14): a pre-seeded `config.json` prompt (`ambient synth pad`) is
+  restored and applied at startup with no user action (tokens
+  `[659,718,70,1020,-1...]`); Start -> Stop -> Start reuses the loaded engine;
+  session 1 seed 592445202, role starts `drums`, switched live at ~3 s to
+  `bass+other`; 0 underruns, p50 29.93 / p95 30.97 / max 32.88 ms,
+  events `[start drums, role bass+other]`; session 2 seed 1864574632 (different
+  random seed), role `bass+other` from the start, same restored style, 0
+  underruns, p50 29.81 / p95 30.46 / max 31.16 ms, events `[start bass+other]`.
+- Final 30-minute GUI run (buffer 4, lowlatency, top_k=30, T=1.0, role
+  bass+drums, prompt `lo-fi hip hop with warm piano` at Start then live switch
+  to `driving rock drums` at 900 s, recording on, GPU log every 30 s; window
+  open on the desktop, desktop in use; files
+  `results/results_gui_live_stage_f_prompt30min_20261221.json`,
+  `logs/gui_30min_f_prompt30min_20261221.csv`; WAV 691,031,128 B kept in temp
+  only): wall 1800.38 s, 44,985 steps, **p50 30.73 / p95 34.03 / p99 36.58 /
+  max 60.31 ms**, 79 frames over 45 ms, **underruns 37,440 frames (780 ms,
+  0.043%)**, 0 overrun/0 xrun, input dropped 23,040 frames (480 ms), callback
+  max 1.25 ms; in-fill p50/p99 1 frame, max 3,841; out-fill mean 3,004 /
+  p50 2,880 / p95 4,800 / max 5,760; e2e estimate 155.4 ms (out_queue 60 ms);
+  VRAM 6.52/6.89 GB start = end, peak 6.95; GPU 51-62 C (mean 53.0), 86-94 W
+  (mean 88.6), 2745-2760 MHz, 62-92% util (62 samples, 60 active, 11:42:44 ->
+  12:13:15); recording 44,989 frames / 1799.56 s / dropped 0 / error None.
+  Controls/events: start@0 role bass+drums prompt `lo-fi hip hop with warm
+  piano` style `[377,469,429,468,-1...]` seed 604537092 top_k 30 T 1.0;
+  prompt@900.6 `driving rock drums` tokens `[705,3,679,666,-1...]`
+  resolution 4 (encoded in 0.61 s, engine style switched 0.81 s after Apply);
+  role@1148.7 `bass`, role@1155.6 `drums`, role@1168.3 `bass+drums+other`,
+  role@1174.1 `bass+drums` (these four came from real clicks in the window,
+  not from the driver - the driver only switches the prompt). Underruns were
+  mostly single 480-frame (10 ms) blocks; larger jumps at ~1020 s (+210 ms),
+  ~1050 s (+80 ms), ~1501 s (+150 ms), ~1651 s (+200 ms) coincide with step
+  maxima 59.06 / 60.31 ms; first underrun at t=480 s, before the operator
+  clicks; no underrun at the role-change times (counter 18,720 from t=1080 to
+  1321 s); step p50 29.99 before switch -> 30.09 after.
+  **Verdict: partial** - all features work in a real 30-minute session
+  (prompt switch, live role clicks), but the run did not match the quiet
+  Stage C b4 numbers (0 underruns, p50 28.06): recording on + desktop use +
+  operator interaction / machine state, not isolated. Buffer 3 was worse in
+  4 of the 5 b3 probe/session runs under the same conditions, so 4 stays the
+  default. A quiet
+  0-underrun 30-minute v0.2 run is still open.
+
+### 10.3. Decisions and pitfalls added
+
+- **Buffer default stays 4 frames in v0.2.0** (APP_PLAN decision #4 revised).
+  The v0.1 Stage C b3 30-min run (greedy, quiet machine) was clean, but b3
+  probes in the v0.2 app underran in 4 of 5 runs (480-3,840 frames) while b4
+  was clean in every run. `top_k=30` vs greedy is not the cause (A/B above).
+  Buffer 3 remains selectable with a warning label.
+- **Seed bug**: `RealtimeEngine.reset()` called `torch.manual_seed(0)`,
+  overriding `self.seed` at every `reset()` (capture and every `LiveSession.start()`).
+  Fixed to `torch.manual_seed(self.seed)`; the GUI calls `engine.reseed()` per
+  Start. CLI benchmark keeps `top_k=1, seed=0`; `--seed N` now reproduces.
+- `eng.tokens` has shape `(1, 12)` - `.reshape(-1)` before comparing.
+- `eng.eng.set_controls(...)` needs `eng.eng._refresh()` if you bypass
+  `set_style`/`set_role` (engine wrapper methods already do this).
+- Prompt encoding is pure CPU and takes ~0.5-0.9 s; always call it from a
+  background thread (GUI `_prompt_worker`) and return via the queue
+  (`prompt_done`). The first use loads the TFLite interpreters.
+- GPU validation must run alone: batch/verification copies, test scripts and
+  GUI lifecycle tests running concurrently pushed step p50 to 35-37 ms and
+  produced underruns (e.g. lifecycle at 11:37-11:38 before the quiet rerun).
+  Redirected stdout on this machine is cp1251 for device names: write results
+  with `encoding="utf-8"` (`results_gui_stage_f_weights_folder.json` was
+  resaved as UTF-8 after a cp1251 write).

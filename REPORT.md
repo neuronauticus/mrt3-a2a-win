@@ -244,16 +244,80 @@ this pair, but buffer 4 remains the default: see the v0.2 note below where
 buffer-3 probes under other machine conditions underran while buffer 4 stayed
 clean.
 
+### Desktop app v0.2.0 (Stage F, 2026-12-21)
+
+Adds three requested usability features on top of the same audio path:
+
+- **Weights / model folder picker**: "Weights folder..." dialog in the window;
+  "Use this folder (verify)" checks size + sha256 off the Tk thread and saves
+  `weights_dir` in `config.json` (precedence `--weights` > `MRT3_WEIGHTS` >
+  `weights_dir` > `<project>/weights`), "Download here" fetches into the chosen
+  folder. A copied 4.86 GB weights folder (+ 578 MB prompt files) was verified
+  in 4.0 s, switched live and persisted, the loaded engine was released and
+  reloaded from it; a 6 s session from there: 150 frames p50 28.14 / p95 28.93 /
+  max 29.45 ms, 0 underruns.
+- **Style prompt (MusicCoCa text path)**: `host/prompt.py` encodes a text prompt
+  with the four TFLite MusicCoCa resources (577,780,544 B, sha256-verified,
+  stored in `<weights>/musiccoca/`, pinned `google/magenta-realtime-3` rev
+  `d432ee58`) into 12 RVQ tokens, resolution 1-12 (default 4, rest -1).
+  Encoding is CPU-only, deterministic, 0.5-0.9 s first call (~0.5 s cached).
+  The prompt is applied at Start and live while playing (engine style switched
+  0.67 s after the request in a 50 s GUI run; no step-time cost: p50 29.83
+  before / 29.81 after a live switch). Example tokens at resolution 4:
+  `lo-fi hip hop with warm piano` -> `[377,469,429,468,-1...]`,
+  `driving rock drums` -> `[705,3,679,666,-1...]`.
+- **Recommended sampler + roles**: the app defaults to `top_k=30`,
+  `temperature=1.0`, guidance 1.4 / 0.6 / 3.6, role `bass+drums` (roles also
+  bass, drums, other, and combinations, changeable live) and a random seed per
+  session (stored in the session JSON). The CLI benchmark keeps greedy
+  `top_k=1, seed=0`. A bug where `RealtimeEngine.reset()` forced
+  `torch.manual_seed(0)` was fixed (`reset()` now uses `self.seed`; the GUI
+  reseeds each Start), so sessions are reproducible from their recorded seed
+  and differ across sessions. A same-process A/B (3 x 80 frames) measured
+  greedy p50 30.65 / 29.84 / 30.39 ms vs `top_k=30` p50 30.16 / 29.94 / 30.12
+  ms: recommended sampling is not slower than greedy.
+
+**Buffer decision revised**: buffer 4 stays the app default; buffer 3 is an
+optional lower-latency setting with a warning. The earlier 30-minute b3 run was
+clean (greedy, quiet machine), but buffer-3 probes with the v0.2 app underran
+in 4 of 5 runs (480, 3,840, 2,400 and 3,840 underrun frames, max 38.8-54.5 ms)
+while buffer 4 had 0 underruns in every probe and short GUI run (the final
+30-minute run at buffer 4 did have underruns too, see below). Polling
+`nvidia-smi` during one probe showed 2745 MHz / 71-95% GPU
+utilisation, so it was not a clock ramp.
+
+Final 30-minute GUI run (buffer 4, lowlatency, `top_k=30`, `temperature=1.0`,
+role `bass+drums`, prompt `lo-fi hip hop with warm piano` then live switch to
+`driving rock drums` at 900 s, recording on, GPU log every 30 s; window open,
+desktop in use): 44,985 steps, p50 30.73 / p95 34.03 / p99 36.58 / max 60.31
+ms, 79 frames > 45 ms; **37,440 underrun frames (780 ms total, 0.043% of
+1800 s)**, 0 overrun/0 xrun; 23,040 input frames dropped (480 ms); callback
+max 1.25 ms; output queue mean 3,004 frames; e2e estimate 155.4 ms; VRAM
+6.52/6.89 GB start = end; GPU 51-62 °C, 86-94 W, 2745-2760 MHz; WAV
+691,031,128 B (44,989 frames, 1799.56 s, 0 dropped). The live prompt switch
+encoded in 0.61 s and switched the engine style 0.81 s after Apply without a
+step-time change; four live role changes made in the window (bass -> drums ->
+bass+drums+other -> bass+drums) reached the engine and were recorded, with no
+underrun at those moments. Stage F acceptance is **partial**: all features
+work in a 30-minute run, but the realtime numbers did not match the quiet
+v0.1.0 b4 run (0 underruns, p50 28.06 ms): this run had recording on and live
+desktop interaction, and the underruns are not explained by the prompt/role
+changes. A clean 0-underrun 30-minute v0.2 run on a quiet machine remains
+open. Files: `results/results_gui_live_stage_f_prompt30min_20261221.json`,
+`logs/gui_30min_f_prompt30min_20261221.csv` (WAV is temp-only, 691 MB).
+
 ## 7. Plan
 
 1. ~~Minimal Windows host + real audio driver~~ - done: 30-second sessions and
    a 30-minute session with 0 underruns in lowlatency; ~~cable loopback~~ -
    done: 20.8-21.6 ms, 15/15 chirps; ~~30-minute stability~~ - done: VRAM flat,
    64 °C, 0 underruns/overruns/xruns.
-2. Product app v0.1: packaging (`pyproject.toml`, pinned `cu130` deps,
-   `install.cmd`), weight setup with verification, `doctor`, a Tkinter window
-   around the existing host (`host.gui` + shared `host.session`), then a
-   30-minute GUI validation; see [`APP_PLAN.md`](APP_PLAN.md).
+2. ~~Product app v0.1~~ - done 2026-12-20 (v0.1.0: pinned cu130 deps,
+   `install.cmd`, verified setup, `doctor`, Tkinter window around the existing
+   host with audio input/output pickers, two 30-minute GUI runs); ~~v0.2
+   usability~~ - done 2026-12-21 (v0.2.0: weights folder picker, MusicCoCa
+   style prompt changeable while playing, recommended sampler + per-session
+   seed, buffer 4 kept default); see [`APP_PLAN.md`](APP_PLAN.md).
 3. Move the audio path out of Python (C++/Rust host or C extension for the
    rings) - bring quality mode back into budget and remove the GIL jitter.
 4. GPTQ/AWQ for big/depth; repeat teacher-forced and blind listening.

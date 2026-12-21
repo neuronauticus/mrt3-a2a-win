@@ -34,15 +34,40 @@ def cmd_list(args) -> None:
     list_devices(show_all=args.all)
 
 
+def _prompt_style(args):
+    """(--prompt, --style-resolution, --weights) -> (tokens|None, prompt_info|None)."""
+    if not getattr(args, "prompt", None):
+        return None, None
+    from host.config import weights_dir as resolve_wd
+    from host.prompt import PromptError, encode_prompt
+    try:
+        info = encode_prompt(resolve_wd(getattr(args, "weights", None)), args.prompt,
+                             resolution=getattr(args, "style_resolution", 4))
+    except PromptError as e:
+        raise SystemExit(f"[prompt] error: {e}")
+    return info["tokens"], info
+
+
 def cmd_render(args) -> None:
     import soundfile as sf
 
+    from host.config import ROLE_NAMES
+
+    if args.role is not None and args.role not in ROLE_NAMES:
+        raise SystemExit(f"--role must be one of: {', '.join(ROLE_NAMES)}")
+    style, prompt_info = _prompt_style(args)
     wav, sr = sf.read(args.input, dtype="float32", always_2d=True)
     assert sr == SAMPLE_RATE, f"expected 48 kHz, got {sr}"
     n = args.frames or int(wav.shape[0] // FRAME)
     t0 = time.perf_counter()
-    eng = RealtimeEngine(weights_dir=args.weights, mode=args.mode)
+    eng = RealtimeEngine(weights_dir=args.weights, mode=args.mode,
+                         top_k=args.top_k, temperature=args.temperature, seed=args.seed,
+                         style=style,
+                         role=ROLE_NAMES.index(args.role) if args.role else None)
     print(f"[render] engine ready in {time.perf_counter() - t0:.1f}s", flush=True)
+    print(f"[render] controls: {eng.controls}"
+          + (f" prompt={prompt_info['prompt']!r} tokens={prompt_info['tokens']}"
+             if prompt_info else ""), flush=True)
 
     out = np.zeros((n * FRAME, CHANNELS), np.float32)
     lat = np.zeros(n, np.float64)
@@ -59,7 +84,10 @@ def cmd_render(args) -> None:
     print(f"[render] step {describe(lat[args.warm:])}")
     write_json(ROOT / "results" / f"results_host_render_{args.mode}.json",
                {"mode": args.mode, "frames": n, "step": describe(lat[args.warm:]),
-                "vram": eng.vram})
+                "vram": eng.vram, "controls": eng.controls,
+                "prompt": (prompt_info or {}).get("prompt", ""),
+                "prompt_tokens": (prompt_info or {}).get("tokens"),
+                "output": str(args.output)})
 
 
 # --------------------------------------------------------------------------
@@ -68,6 +96,11 @@ def cmd_render(args) -> None:
 def cmd_live(args) -> None:
     import soundfile as sf
 
+    from host.config import ROLE_NAMES
+
+    if args.role is not None and args.role not in ROLE_NAMES:
+        raise SystemExit(f"--role must be one of: {', '.join(ROLE_NAMES)}")
+    style, prompt_info = _prompt_style(args)
     src = None
     if args.input_wav:
         src, sr = sf.read(args.input_wav, dtype="float32", always_2d=True)
@@ -82,9 +115,14 @@ def cmd_live(args) -> None:
         in_dev = resolve_device(args.inp, "input")
 
     t0 = time.perf_counter()
-    engine = RealtimeEngine(weights_dir=args.weights, mode=args.mode)
-    print(f"[live] engine ready in {time.perf_counter() - t0:.1f}s | {engine.vram}",
-          flush=True)
+    engine = RealtimeEngine(weights_dir=args.weights, mode=args.mode,
+                            top_k=args.top_k, temperature=args.temperature,
+                            seed=args.seed, style=style,
+                            role=ROLE_NAMES.index(args.role) if args.role else None)
+    print(f"[live] engine ready in {time.perf_counter() - t0:.1f}s | {engine.vram} "
+          f"| controls {engine.controls}"
+          + (f" prompt={prompt_info['prompt']!r} tokens={prompt_info['tokens']}"
+             if prompt_info else ""), flush=True)
 
     session = LiveSession(
         engine, out_dev, in_dev, mode=args.mode, blocksize=args.blocksize,
@@ -127,6 +165,12 @@ def cmd_live(args) -> None:
         print(f"[live] dropped {res['in_drop_frames'] / SAMPLE_RATE * 1e3:.0f} ms "
               f"of old microphone audio to bound input latency", flush=True)
 
+    res["controls"] = {**engine.controls,
+                       "role": ROLE_NAMES[engine.role] if 0 <= engine.role < len(ROLE_NAMES)
+                       else engine.role,
+                       "prompt": (prompt_info or {}).get("prompt", ""),
+                       "style_resolution": (prompt_info or {}).get("resolution")}
+    res["prompt_tokens"] = (prompt_info or {}).get("tokens")
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     tag = "null" if args.null else "wasapi"
     path = ROOT / "results" / f"results_host_live_{args.mode}_{tag}_{stamp}.json"
@@ -412,11 +456,19 @@ def main() -> None:
     p.add_argument("--frames", type=int, default=0)
     p.add_argument("--warm", type=int, default=20)
     p.add_argument("--float", action="store_true")
-    p.add_argument("--weights", default=None, help="weights directory (default: $MRT3_WEIGHTS or ./weights)")
+    p.add_argument("--weights", default=None, help="weights directory (default: --weights > $MRT3_WEIGHTS > saved setting > ./weights)")
+    p.add_argument("--top-k", type=int, default=1,
+                   help="sampler top-k (default 1 = greedy benchmark; model card recommends 30)")
+    p.add_argument("--temperature", type=float, default=1.0)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--role", default=None, help="accompaniment role, e.g. 'bass+drums'")
+    p.add_argument("--prompt", default=None, help="MusicCoCa text style prompt")
+    p.add_argument("--style-resolution", type=int, default=4,
+                   help="number of MusicCoCa tokens used for --prompt (1..12, default 4)")
     p.set_defaults(fn=cmd_render)
 
     p = sub.add_parser("live")
-    p.add_argument("--weights", default=None, help="weights directory (default: $MRT3_WEIGHTS or ./weights)")
+    p.add_argument("--weights", default=None, help="weights directory (default: --weights > $MRT3_WEIGHTS > saved setting > ./weights)")
     p.add_argument("--out", default=None, help="output device index or name")
     p.add_argument("--in", dest="inp", default=None, help="input device index or name")
     p.add_argument("--input-wav", default=None)
@@ -433,6 +485,14 @@ def main() -> None:
                         "than this many 40 ms frames (0 = never drop)")
     p.add_argument("--debug-stall-ms", type=float, default=0.0,
                    help=argparse.SUPPRESS)
+    p.add_argument("--top-k", type=int, default=1,
+                   help="sampler top-k (default 1 = greedy benchmark; model card recommends 30)")
+    p.add_argument("--temperature", type=float, default=1.0)
+    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--role", default=None, help="accompaniment role, e.g. 'bass+drums'")
+    p.add_argument("--prompt", default=None, help="MusicCoCa text style prompt")
+    p.add_argument("--style-resolution", type=int, default=4,
+                   help="number of MusicCoCa tokens used for --prompt (1..12, default 4)")
     p.set_defaults(fn=cmd_live)
 
     p = sub.add_parser("latency")

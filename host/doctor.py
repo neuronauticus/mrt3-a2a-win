@@ -121,7 +121,7 @@ def run_checks(wd=None, quick: bool = False, emit=print) -> bool:
             e = rep[name]
             gb = info["size"] / 1e9
             if not e["present"]:
-                line("FAIL", f"weights: {name} missing in {wd} ({gb:.2f} GB) - run setup.cmd / Download weights")
+                line("FAIL", f"weights: {name} missing in {wd} ({gb:.2f} GB) - run setup.cmd or click 'Download model files'")
             elif not e["size_ok"]:
                 line("FAIL", f"weights: {name} has {e['size']} B, expected {info['size']} B - "
                              f"delete it and run setup.cmd again")
@@ -131,6 +131,46 @@ def run_checks(wd=None, quick: bool = False, emit=print) -> bool:
                 line("OK", f"weights: {name} ({gb:.2f} GB, sha256 verified)")
             else:
                 line("OK", f"weights: {name} ({gb:.2f} GB, size ok; --quick skips sha256)")
+
+    # ---- style prompt encoder (MusicCoCa, optional) -------------------------
+    from .setup import PROMPT_FILES, check_prompt_files, missing_prompt_files, prompt_dir
+    pdir = prompt_dir(wd)
+    ptotal_mb = sum(i["size"] for i in PROMPT_FILES.values()) / 1e6
+    try:
+        from .prompt import prompt_deps
+        missing_p = missing_prompt_files(wd)
+        deps_ok, deps_why = prompt_deps()
+    except Exception as e:
+        missing_p, deps_ok, deps_why = list(PROMPT_FILES), False, f"{type(e).__name__}: {e}"
+    if len(missing_p) == len(PROMPT_FILES):
+        line("WARN", f"style prompt encoder not downloaded in {pdir} ({ptotal_mb:.0f} MB); "
+                     f"the prompt field stays disabled until setup.cmd or "
+                     f"'Download model files' in the app")
+    elif missing_p:
+        line("WARN", f"style prompt encoder incomplete in {pdir}: "
+                     f"{', '.join(missing_p)} - run setup.cmd to finish")
+    else:
+        try:
+            prep = check_prompt_files(wd, verify_hash=not quick)
+            bad = [n for n, e in prep.items()
+                   if not (e["present"] and e["size_ok"]) or e["sha256_ok"] is False]
+            if bad:
+                line("WARN", f"style prompt encoder files in {pdir} are corrupt "
+                             f"({', '.join(bad)}); delete them and run setup.cmd")
+            elif quick:
+                line("OK", f"style prompt encoder ({len(PROMPT_FILES)} files, "
+                           f"{ptotal_mb:.0f} MB, size ok; --quick skips sha256)")
+            else:
+                line("OK", f"style prompt encoder ({len(PROMPT_FILES)} files, "
+                           f"{ptotal_mb:.0f} MB, sha256 verified)")
+        except Exception as e:
+            line("WARN", f"cannot inspect style prompt encoder in {pdir}: "
+                         f"{type(e).__name__}: {e}")
+    if not deps_ok:
+        line("WARN", f"style prompt packages (ai-edge-litert / sentencepiece) not "
+                     f"importable ({deps_why}); run install.cmd to enable the prompt field")
+    elif not missing_p:
+        line("OK", "style prompt packages: ai-edge-litert + sentencepiece importable")
 
     # ---- audio endpoints ---------------------------------------------------
     try:

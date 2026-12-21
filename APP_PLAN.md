@@ -1,16 +1,21 @@
 # From verified host to a usable Windows app: plan
 
-Date: 2026-12-20. Basis: `REPORT.md`, `HANDOFF.md`, `host/PLAN.md`,
-`host/LOOPBACK.md`.
+Date: 2026-12-20; updated 2026-12-21 (v0.2.0 / Stage F results). Basis:
+`REPORT.md`, `HANDOFF.md`, `host/PLAN.md`, `host/LOOPBACK.md`.
 
-State today: the engine and the Windows audio host are verified on the RTX
-4060 Ti 16 GB machine - 30-minute lowlatency session, SADES WASAPI exclusive
-out 22 / mic 23, block 480, buffer 4: 0 underrun/overrun/xrun, step p50 27.49 /
-p95 28.10 / max 30.43 ms, VRAM flat 6.52/6.89 GB, GPU max 64 C, steady-state
-end-to-end 242 ms (27.5 step + 150 output queue + 40 algorithmic + 24.7
-driver), input lag bounded by discarding mic audio older than 120 ms (240 ms
-dropped in 30 min). What is missing is the product layer: installation, model
-download, a window and an honest error path.
+State: **v0.1.0 tagged 2026-12-20** (host + Tkinter app, two 30-minute GUI
+runs, 0 underruns, p50 28.06/28.60 ms at buffer 4/3). **v0.2.0 2026-12-21**:
+Stage F done - weights folder picker, MusicCoCa style prompt changeable while
+playing, recommended sampler (`top_k=30`, `T=1.0`) with random seed per
+session; buffer 4 kept as the default (buffer 3 was unreliable in revalidation).
+The final 30-minute Stage F run had all features working but 780 ms of
+underruns under recording + desktop use; a quiet 0-underrun 30-minute v0.2 run
+is open. Stage D: the portable folder builder (`host.portable`) built and
+smoke-tested `dist/mrt3-a2a-win` (3,311 MB) on the build machine at 12:18
+(doctor READY with weights, NOT READY without; `start.cmd` shows the window
+and uses `data/` inside the folder); relocation to another machine / zip
+transfer is not tested yet. Details in Stage C / Stage F below and
+`HANDOFF.md` sections 10-11.
 
 ## 1. Target for v0.1
 
@@ -187,13 +192,34 @@ both weights sha256 verified, 5 WASAPI outputs / 2 inputs at 48 kHz),
 
 ### Stage C - validation of the shipped app (acceptance)
 
+**Status: done 2026-12-20 (v0.1.0). Criterion 2 was revised on 2026-12-21:**
+the buffer-3 default planned here is **cancelled**; buffer 4 stays the default
+in v0.2.0 (reasoning and numbers in Stage F, "Buffer decision").
+
 1. **30-minute quiet GUI run** (lowlatency, buffer 4, SADES WASAPI out 22 /
    in 23, window open, status polling active): 0 underrun/overrun/xrun, step
    p95 <= 38 ms, no frame > 45 ms, VRAM flat start = end, session JSON saved,
    GPU log in parallel. Compare with the CLI run (27.49 / 28.10 p50/p95).
+   - **Result (b4):** 45,257 steps, p50 28.06 / p95 29.45 / p99 30.37 / max
+     33.40 ms, 0 underrun/overrun/xrun, input dropped 0, VRAM 6.52/6.89 GB
+     start = end, GPU 47-61 C, 85.3 W mean, clocks 2745-2760 MHz, wall 1810.5 s,
+     e2e estimate 192.8 ms (`results/results_gui_live_lowlatency_wasapi_b4_20261220_gui30min.json`,
+     `logs/gui_30min_b4.csv`). Passed.
 2. **Buffer 3 trial**: 30 minutes quiet, same machine. If 0 underruns and
    worst frame <= 40 ms, make 3 the default (steady-state e2e ~200 ms instead
    of 242 ms); otherwise keep 4 and record why.
+   - **Result (b3, 2026-12-20):** 45,254 steps, p50 28.60 / p95 30.24 / max
+     34.46 ms, 0 underrun/overrun/xrun, GPU 49-62 C, e2e estimate 163.3 ms
+     (`results/results_gui_live_lowlatency_wasapi_b3_20261220_gui30min.json`,
+     `logs/gui_30min_b3.csv`) - at the time judged a pass. **Revised
+     2026-12-21:** that run used greedy sampling (`top_k=1`) and a quiet
+     machine; revalidation with the v0.2 app code showed buffer 3 underrunning
+     in 4 of 5 runs (0-3,840 underrun frames, max up to 54.5 ms) while buffer 4
+     had 0 underruns in every probe and short run (the final 30-minute run at
+     buffer 4 had 780 ms total under recording + desktop use, and buffer 3 was
+     worse under the same conditions). The
+     criterion is withdrawn: **keep buffer 4 as the default**; buffer 3 stays
+     selectable with a warning.
 3. **Quality mode smoke** (60 s): confirm the app marks it experimental and
    does not promise 0 underruns; record the current numbers.
 4. **Lifecycle**: Start -> Stop -> Start again; close window while running;
@@ -226,10 +252,25 @@ from a portable folder.
 - Acceptance: copy the folder to a clean machine -> `start.cmd` -> download
   weights in-app -> pick input/output -> sound out of the speakers.
 
+**Outcome (2026-12-21, partial - smoke test only):** `host/portable.py` built
+`dist/mrt3-a2a-win` (3,311 MB) from the python.org CPython 3.10.11 install on
+this machine in ~3 minutes (12:15-12:18). From the portable folder with
+`MRT3_WEIGHTS` pointed at the project weights: `doctor.cmd` -> READY, 0
+warnings (all checks pass, incl. prompt packages); without the env var it
+correctly reports NOT READY (weights missing in `<folder>/weights`, prompt
+files not downloaded); `start.cmd` launches `MRT3 A2A 0.2.0` using
+`runtime\python.exe` and creates `data\config.json` inside the folder
+(`portable.flag` honored). Not yet tested: clean machine with no Python,
+path with spaces / another drive, in-app weight download in portable mode,
+`--zip`. `code/mrt3_torch` is copied as-is; `weights/` is not bundled.
+
 ### Stage F - v0.2 usability: weights location, style prompt (requested 2026-12-20)
 
+**Status: done 2026-12-21, shipped as v0.2.0** (F1, F2, F3 below; results at
+the end of this section).
+
 - **F1 weights folder picker.** Config key `weights_dir` (empty = default
-  `ROOT/weights` or `data/weights` in portable mode). In the window: a "Weights
+  `ROOT/weights`, which is `weights/` inside the app/portable folder). In the window: a "Weights
   folder..." button (`filedialog.askdirectory`) with two actions - "Download
   here" (runs `host.setup` into that folder) and "Use this folder" (runs
   `check_weights`, shows which files are present/valid, enables Start on a
@@ -297,6 +338,52 @@ from a portable folder.
   reproduced); CLI benchmark keeps `top_k=1, seed=0`. Re-measure the 30-minute
   GUI numbers after the change (sampling cost must stay inside the graph
   budget) and compare recordings with prompt + recommended sampler.
+
+**Outcome (2026-12-21, shipped as v0.2.0):**
+
+- **F1 done.** `weights_dir` config key + "Weights folder..." dialog ("Use this
+  folder (verify)" checks size + sha256 off the Tk thread; "Download model
+  files here"); precedence `--weights` > `MRT3_WEIGHTS` > `weights_dir` >
+  `<project>/weights`. Tested with a copied 4.86 GB weights + 578 MB prompt
+  folder: verified in 4.0 s, persisted, engine released and reloaded from it,
+  6 s session 0 underruns p50 28.14 ms; bad folders rejected without switching
+  (`results/results_gui_stage_f_weights_folder.json`).
+- **F2 done.** `host/prompt.py` MusicCoCa text path; resources pinned at
+  `google/magenta-realtime-3@d432ee58` in `<weights>/musiccoca/`
+  (577,780,544 B, sha256 verified by `host.setup --verify`; `doctor` READY, 0
+  warnings). Encode 0.5-0.9 s first call (~0.50 s cached), deterministic,
+  resolution 1-12 default 4, empty prompt raises / means built-in preset.
+  GUI prompt entry + Apply + resolution spinbox + role combo; live switch in a
+  50 s run: engine style switched 0.67 s after the request; startup restores
+  and re-applies the saved prompt.
+- **F3 done.** App defaults `top_k=30, T=1.0`, cfg 1.4/0.6/3.6, role
+  `bass+drums`, random seed per session. Fixed `reset()` forcing
+  `torch.manual_seed(0)`: same seed reproduces tokens/audio, new seed changes
+  them (`results/results_stage_f_seed_repro.json`). A/B in one process: greedy
+  p50 30.65/29.84/30.39 vs `top_k=30` 30.16/29.94/30.12 ms - sampling is not
+  slower than greedy. CLI keeps greedy `top_k=1, seed=0`.
+- **Buffer / Stage C criterion 2 revised.** 4 frames remains the default. The
+  clean v0.1.0 30-min b3 run (greedy, quiet machine) was not reproduced with
+  the v0.2 app: b3 probes/sessions underran in 4 of 5 runs (480-3,840 frames)
+  while b4 probes were clean (0 underruns);
+  polling `nvidia-smi` during one b3 probe showed 2745 MHz / 71-95% util, so
+  not a clock ramp. b3 stays selectable with a warning label.
+- **Final 30-minute GUI run** (buffer 4, `top_k=30`, role `bass+drums`, prompt
+  loaded before Start, live switch at 900 s to `driving rock drums`,
+  recording on, desktop in use; `results/results_gui_live_stage_f_prompt30min_20261221.json`,
+  `logs/gui_30min_f_prompt30min_20261221.csv`): 44,985 steps, p50 30.73 /
+  p95 34.03 / p99 36.58 / max 60.31 ms, 79 frames > 45 ms, **37,440 underrun
+  frames (780 ms, 0.043%)**, 0 overrun/0 xrun, input dropped 480 ms, callback
+  max 1.25 ms, VRAM flat 6.52/6.89 GB, GPU 51-62 C / 86-94 W / 2745-2760 MHz,
+  WAV 1799.56 s 0 dropped frames. Live prompt switch applied 0.81 s after
+  Apply with no step-time change; four live role changes made in the window
+  were applied and recorded with no underrun at those moments.
+  **Acceptance: partial.** All features work, but the run did not match the
+  Stage C quiet numbers (0 underruns, p50 28.06 ms): recording was on and the
+  desktop was in use; the cause of the 780 ms underruns is not isolated (not
+  the prompt or role switches, clocks constant). A clean 0-underrun 30-minute
+  v0.2 run on a quiet machine remains open; buffer 3 is not an improvement
+  under these conditions.
 
 ### Stage E - later model/host work (not blocking the app)
 

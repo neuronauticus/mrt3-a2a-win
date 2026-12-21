@@ -22,7 +22,10 @@ echo [install] Installing pinned packages from requirements-cu130.txt ...
 if errorlevel 1 goto :failpip
 ".venv-cu130\Scripts\python.exe" -m pip install -r requirements-cu130.txt
 if errorlevel 1 goto :failpip
-echo [install] Done. Next: setup.cmd to download weights, then doctor.cmd and start.cmd
+echo [install] Installing optional style prompt packages from requirements-prompt.txt ...
+".venv-cu130\Scripts\python.exe" -m pip install -r requirements-prompt.txt
+if errorlevel 1 echo [install] Warning: style prompt packages failed to install; the app still runs without the prompt field.
+echo [install] Done. Next: setup.cmd to download model files, then doctor.cmd and start.cmd
 exit /b 0
 
 :nopython

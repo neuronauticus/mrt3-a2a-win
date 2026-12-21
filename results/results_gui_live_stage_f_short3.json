@@ -1,0 +1,125 @@
+{
+  "steps": {
+    "n": 462,
+    "mean": 37.34,
+    "p50": 32.4,
+    "p95": 57.09,
+    "p99": 57.51,
+    "max": 58.47,
+    "over45": 99
+  },
+  "in_fill_frames": {
+    "n": 462,
+    "mean": 497.62,
+    "p50": 1.0,
+    "p95": 3361.0,
+    "p99": 3841.0,
+    "max": 3841.0,
+    "over45": 106
+  },
+  "out_fill_frames": {
+    "n": 462,
+    "mean": 3538.7,
+    "p50": 3840.0,
+    "p95": 4800.0,
+    "p99": 4987.2,
+    "max": 5280.0,
+    "over45": 462
+  },
+  "underrun_frames": 77760,
+  "overrun_frames": 0,
+  "xrun_events": 0,
+  "in_drop_frames": 76800,
+  "callback_blocks": 3827,
+  "callback_max_ms": 1.21,
+  "wall_seconds": 20.38,
+  "realtime_ratio": 0.8465,
+  "samplerate": 48000,
+  "vram_start": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "vram_end": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "estimate": {
+    "step_p50_ms": 32.4,
+    "in_wait_ms": 0.0,
+    "out_queue_ms": 80.0,
+    "algorithmic_ms": 40.0,
+    "driver_in_ms": 12.0,
+    "driver_out_ms": 12.7,
+    "end_to_end_ms": 177.1
+  },
+  "devices": {
+    "out": "22:Динамики (SADES Dazzle) [Windows WASAPI]",
+    "in": "23:Microphone (SADES Dazzle) [Windows WASAPI]"
+  },
+  "mode": "lowlatency",
+  "blocksize": 480,
+  "buffer_frames": 4,
+  "cpu_load_pct": 2.0,
+  "max_in_lag_frames": 3,
+  "recording": {
+    "wav": "%USERPROFILE%\\AppData\\Local\\Temp\\opencode\\gui_val_f3\\sessions\\20261221_113912.wav",
+    "frames": 466,
+    "seconds": 18.64,
+    "dropped_frames": 0,
+    "error": null
+  },
+  "controls": {
+    "prompt": "ambient synth pad",
+    "style": [
+      659,
+      718,
+      70,
+      1020,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    "style_resolution": 4,
+    "role": "bass+drums",
+    "top_k": 30,
+    "temperature": 1.0,
+    "seed": 1732045427,
+    "events": [
+      {
+        "event": "start",
+        "t_s": 0.0,
+        "role": "bass+drums",
+        "prompt": "ambient synth pad",
+        "style": [
+          659,
+          718,
+          70,
+          1020,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "top_k": 30,
+        "temperature": 1.0,
+        "seed": 1732045427
+      }
+    ]
+  },
+  "app": {
+    "name": "MRT3 A2A",
+    "version": "0.2.0",
+    "home": "%USERPROFILE%\\AppData\\Local\\Temp\\opencode\\gui_val_f3"
+  }
+}

@@ -1,0 +1,142 @@
+{
+  "steps": {
+    "n": 1252,
+    "mean": 30.06,
+    "p50": 30.02,
+    "p95": 31.35,
+    "p99": 33.5,
+    "max": 50.24,
+    "over45": 9
+  },
+  "in_fill_frames": {
+    "n": 1252,
+    "mean": 43.94,
+    "p50": 1.0,
+    "p95": 1.0,
+    "p99": 1196.2,
+    "max": 3361.0,
+    "over45": 62
+  },
+  "out_fill_frames": {
+    "n": 1252,
+    "mean": 3960.77,
+    "p50": 4800.0,
+    "p95": 5280.0,
+    "p99": 5280.0,
+    "max": 5280.0,
+    "over45": 1252
+  },
+  "underrun_frames": 3840,
+  "overrun_frames": 0,
+  "xrun_events": 0,
+  "in_drop_frames": 0,
+  "callback_blocks": 9829,
+  "callback_max_ms": 0.92,
+  "wall_seconds": 50.36,
+  "realtime_ratio": 0.7472,
+  "samplerate": 48000,
+  "vram_start": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "vram_end": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "estimate": {
+    "step_p50_ms": 30.02,
+    "in_wait_ms": 0.0,
+    "out_queue_ms": 100.0,
+    "algorithmic_ms": 40.0,
+    "driver_in_ms": 12.0,
+    "driver_out_ms": 12.7,
+    "end_to_end_ms": 194.7
+  },
+  "devices": {
+    "out": "22:Динамики (SADES Dazzle) [Windows WASAPI]",
+    "in": "23:Microphone (SADES Dazzle) [Windows WASAPI]"
+  },
+  "mode": "lowlatency",
+  "blocksize": 480,
+  "buffer_frames": 3,
+  "cpu_load_pct": 1.8,
+  "max_in_lag_frames": 3,
+  "recording": {
+    "wav": "%USERPROFILE%\\AppData\\Local\\Temp\\opencode\\gui_val_f\\sessions\\20261221_112557.wav",
+    "frames": 1255,
+    "seconds": 50.2,
+    "dropped_frames": 0,
+    "error": null
+  },
+  "controls": {
+    "prompt": "driving rock drums",
+    "style": [
+      705,
+      3,
+      679,
+      666,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    "style_resolution": 4,
+    "role": "bass+drums",
+    "top_k": 30,
+    "temperature": 1.0,
+    "seed": 466836266,
+    "events": [
+      {
+        "event": "start",
+        "t_s": 0.0,
+        "role": "bass+drums",
+        "prompt": "lo-fi hip hop with warm piano",
+        "style": [
+          377,
+          469,
+          429,
+          468,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      },
+      {
+        "event": "prompt",
+        "prompt": "driving rock drums",
+        "tokens": [
+          705,
+          3,
+          679,
+          666,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "resolution": 4,
+        "t_s": 20.6
+      }
+    ]
+  },
+  "app": {
+    "name": "MRT3 A2A",
+    "version": "0.2.0",
+    "home": "%USERPROFILE%\\AppData\\Local\\Temp\\opencode\\gui_val_f"
+  }
+}

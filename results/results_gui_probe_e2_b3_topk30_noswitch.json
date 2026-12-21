@@ -1,0 +1,115 @@
+{
+  "steps": {
+    "n": 1125,
+    "mean": 29.73,
+    "p50": 29.87,
+    "p95": 30.66,
+    "p99": 31.89,
+    "max": 33.52,
+    "over45": 0
+  },
+  "in_fill_frames": {
+    "n": 1125,
+    "mean": 1.0,
+    "p50": 1.0,
+    "p95": 1.0,
+    "p99": 1.0,
+    "max": 1.0,
+    "over45": 0
+  },
+  "out_fill_frames": {
+    "n": 1125,
+    "mean": 2178.13,
+    "p50": 1920.0,
+    "p95": 2880.0,
+    "p99": 2880.0,
+    "max": 2880.0,
+    "over45": 1125
+  },
+  "underrun_frames": 0,
+  "overrun_frames": 0,
+  "xrun_events": 0,
+  "in_drop_frames": 0,
+  "callback_blocks": 8811,
+  "callback_max_ms": 0.94,
+  "wall_seconds": 45.26,
+  "realtime_ratio": 0.7391,
+  "samplerate": 48000,
+  "vram_start": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "vram_end": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "estimate": {
+    "step_p50_ms": 29.87,
+    "in_wait_ms": 0.0,
+    "out_queue_ms": 40.0,
+    "algorithmic_ms": 40.0,
+    "driver_in_ms": 12.0,
+    "driver_out_ms": 12.7,
+    "end_to_end_ms": 134.6
+  },
+  "devices": {
+    "out": "22:Динамики (SADES Dazzle) [Windows WASAPI]",
+    "in": "23:Microphone (SADES Dazzle) [Windows WASAPI]"
+  },
+  "mode": "lowlatency",
+  "blocksize": 480,
+  "buffer_frames": 3,
+  "cpu_load_pct": 1.7,
+  "max_in_lag_frames": 3,
+  "controls": {
+    "prompt": "",
+    "style": [
+      646,
+      985,
+      132,
+      124,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    "style_resolution": null,
+    "role": "bass+drums",
+    "top_k": 30,
+    "temperature": 1.0,
+    "seed": 885738796,
+    "events": [
+      {
+        "event": "start",
+        "t_s": 0.0,
+        "role": "bass+drums",
+        "prompt": "",
+        "style": [
+          646,
+          985,
+          132,
+          124,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ]
+      }
+    ]
+  },
+  "app": {
+    "name": "MRT3 A2A",
+    "version": "0.2.0",
+    "home": "%USERPROFILE%\\AppData\\Local\\Temp\\opencode\\gui_probe_e2"
+  }
+}

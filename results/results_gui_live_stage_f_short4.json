@@ -1,0 +1,118 @@
+{
+  "steps": {
+    "n": 624,
+    "mean": 30.73,
+    "p50": 30.98,
+    "p95": 32.01,
+    "p99": 32.35,
+    "max": 32.67,
+    "over45": 0
+  },
+  "in_fill_frames": {
+    "n": 624,
+    "mean": 1.0,
+    "p50": 1.0,
+    "p95": 1.0,
+    "p99": 1.0,
+    "max": 1.0,
+    "over45": 0
+  },
+  "out_fill_frames": {
+    "n": 624,
+    "mean": 3908.46,
+    "p50": 3840.0,
+    "p95": 4320.0,
+    "p99": 4320.0,
+    "max": 4320.0,
+    "over45": 624
+  },
+  "underrun_frames": 0,
+  "overrun_frames": 0,
+  "xrun_events": 0,
+  "in_drop_frames": 0,
+  "callback_blocks": 4804,
+  "callback_max_ms": 0.71,
+  "wall_seconds": 25.27,
+  "realtime_ratio": 0.7588,
+  "samplerate": 48000,
+  "vram_start": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "vram_end": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "estimate": {
+    "step_p50_ms": 30.98,
+    "in_wait_ms": 0.0,
+    "out_queue_ms": 80.0,
+    "algorithmic_ms": 40.0,
+    "driver_in_ms": 12.0,
+    "driver_out_ms": 12.7,
+    "end_to_end_ms": 175.7
+  },
+  "devices": {
+    "out": "22:Динамики (SADES Dazzle) [Windows WASAPI]",
+    "in": "23:Microphone (SADES Dazzle) [Windows WASAPI]"
+  },
+  "mode": "lowlatency",
+  "blocksize": 480,
+  "buffer_frames": 4,
+  "cpu_load_pct": 1.6,
+  "max_in_lag_frames": 3,
+  "controls": {
+    "prompt": "ambient synth pad",
+    "style": [
+      659,
+      718,
+      70,
+      1020,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1,
+      -1
+    ],
+    "style_resolution": 4,
+    "role": "bass+drums",
+    "top_k": 30,
+    "temperature": 1.0,
+    "seed": 885910099,
+    "events": [
+      {
+        "event": "start",
+        "t_s": 0.0,
+        "role": "bass+drums",
+        "prompt": "ambient synth pad",
+        "style": [
+          659,
+          718,
+          70,
+          1020,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1,
+          -1
+        ],
+        "top_k": 30,
+        "temperature": 1.0,
+        "seed": 885910099
+      }
+    ]
+  },
+  "app": {
+    "name": "MRT3 A2A",
+    "version": "0.2.0",
+    "home": "%USERPROFILE%\\AppData\\Local\\Temp\\opencode\\gui_val_f4"
+  }
+}

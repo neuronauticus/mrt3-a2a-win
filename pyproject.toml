@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mrt3-a2a-win"
-version = "0.1.0"
-description = "Windows realtime accompaniment app for MRT3 (Magenta RT 3 PyTorch port): WASAPI exclusive audio, CUDA-graph engine, Tkinter GUI"
+version = "0.2.0"
+description = "Windows realtime accompaniment app for MRT3 (Magenta RT 3 PyTorch port): WASAPI exclusive audio, CUDA-graph engine, Tkinter GUI, style prompt (MusicCoCa)"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
@@ -20,6 +20,13 @@ dependencies = [
     "sounddevice==0.5.6",
     "soundfile==0.14.0",
     "safetensors==0.8.0",
+]
+
+[project.optional-dependencies]
+# Style prompt encoder (CPU TFLite); install.cmd installs requirements-prompt.txt.
+prompt = [
+    "ai-edge-litert==2.4.1",
+    "sentencepiece==0.2.3",
 ]
 
 [tool.setuptools]

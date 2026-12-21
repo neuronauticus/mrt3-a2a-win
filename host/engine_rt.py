@@ -13,8 +13,8 @@ The numeric result is identical to the probe (same kernels, same order).
 """
 from __future__ import annotations
 
-import os
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -32,6 +32,8 @@ OUTPUT_GAIN = 0.5
 GS = 32
 STYLE = [646, 985, 132, 124] + [-1] * 8
 ROLE = 3
+
+_UNSET = object()
 
 _PATCHED = False
 _QUANTIZED = False
@@ -250,13 +252,9 @@ def quantize_model(model, dtype, depth_int4: bool) -> None:
 
 
 def resolve_weights_dir(weights_dir=None) -> Path:
-    """Explicit argument > $MRT3_WEIGHTS > <project>/weights."""
-    if weights_dir:
-        return Path(weights_dir)
-    env = os.environ.get("MRT3_WEIGHTS")
-    if env:
-        return Path(env)
-    return ROOT / "weights"
+    """Explicit argument > $MRT3_WEIGHTS > saved setting > <project>/weights."""
+    from .config import weights_dir as _resolve
+    return _resolve(weights_dir)
 
 
 # --------------------------------------------------------------------------
@@ -266,10 +264,20 @@ class RealtimeEngine:
     """One frame in, one frame out, everything else captured in a CUDA graph."""
 
     def __init__(self, weights_dir=None, mode: str = "quality", device: str = "cuda",
-                 prefill: int = 11, use_graphs: bool = True, verbose: bool = True):
+                 prefill: int = 11, use_graphs: bool = True, verbose: bool = True,
+                 top_k: int = 1, temperature: float = 1.0, seed: int = 0,
+                 style=None, role: int | None = None):
         if mode not in ("quality", "lowlatency"):
             raise ValueError("mode must be 'quality' or 'lowlatency'")
         self.mode = mode
+        # Sampler/conditioning controls.  Defaults (top_k=1, seed=0, STYLE, ROLE)
+        # are the bit-exact benchmark settings; the app chooses the model card's
+        # recommended sampler (top_k=30, temperature=1.0, random seed).
+        self.top_k = int(top_k)
+        self.temperature = float(temperature)
+        self.seed = int(seed)
+        self.style = list(STYLE if style is None else style)
+        self.role = int(ROLE if role is None else role)
         self.device = torch.device(device)
         self.dtype = torch.bfloat16
         self.prefill = int(prefill)
@@ -308,10 +316,14 @@ class RealtimeEngine:
         # use_graph=True keeps the probe's "normal" path available: LM graph +
         # eager codecs.  It is the numeric reference and the latency baseline.
         self.eng = A2AEngine(model, enc, dec, quant, use_graph=True)
-        self.eng.set_controls(style=STYLE, role=ROLE, top_k=1, seed=0)
+        self.eng.set_controls(style=self.style, role=self.role, top_k=self.top_k,
+                              temperature=self.temperature, seed=self.seed)
         # _lm_step would refresh lazily; our captured body bypasses it
         self.eng._refresh()
         self.eng.capture()
+        self._ctl_lock = threading.Lock()
+        self._pending_style = _UNSET
+        self._pending_role = _UNSET
         self.cfg = self.eng.cfg
 
         dev = self.device
@@ -383,6 +395,56 @@ class RealtimeEngine:
         torch.cuda.synchronize()
         self.reset()
 
+    # ---- live controls ---------------------------------------------------
+    # The captured graph body copies s_base into s_cond and reads the sampler
+    # tensors on every replay, so _refresh() takes effect on the next frame
+    # without re-capture.  Callers (Tk main thread) only queue the request;
+    # the audio worker thread applies it at the top of step(), so all CUDA
+    # work stays on the thread that owns the stream.
+    def set_style(self, tokens) -> None:
+        """Queue style tokens (12 ints) or None (built-in preset) for next step."""
+        val = None if tokens is None else [int(t) for t in tokens]
+        with self._ctl_lock:
+            self._pending_style = val
+
+    def set_role(self, role: int) -> None:
+        """Queue an accompaniment role (index into ROLE_NAMES) for next step."""
+        with self._ctl_lock:
+            self._pending_role = int(role)
+
+    def _apply_pending(self) -> None:
+        with self._ctl_lock:
+            style, role = self._pending_style, self._pending_role
+            self._pending_style = self._pending_role = _UNSET
+        if style is _UNSET and role is _UNSET:
+            return
+        kw = {}
+        if style is not _UNSET:
+            self.style = list(STYLE) if style is None else style
+            kw["style"] = self.style
+        if role is not _UNSET:
+            self.role = role
+            kw["role"] = self.role
+        self.eng.set_controls(**kw)
+        self.eng._refresh()
+
+    def reseed(self, seed: int | None = None) -> int:
+        """Pick a new sampler seed for the next Reset/Start (random if None).
+
+        `reset()` seeds the CUDA generator with `self.seed`, so a session can be
+        reproduced from the seed stored in its JSON and two sessions of the same
+        loaded engine do not repeat the same noise sequence.
+        """
+        import random
+        self.seed = int(random.SystemRandom().randrange(1, 2_000_000_000)
+                        if seed is None else seed)
+        return self.seed
+
+    @property
+    def controls(self) -> dict:
+        return {"top_k": self.top_k, "temperature": self.temperature,
+                "seed": self.seed, "role": self.role, "style": list(self.style)}
+
     # ---- state --------------------------------------------------------
     def _zero_decoder(self) -> None:
         for v in self.dec_state.values():
@@ -392,7 +454,10 @@ class RealtimeEngine:
 
     def reset(self) -> None:
         e = self.eng
-        torch.manual_seed(0)
+        # The sampler draws torch.rand() inside the CUDA graph from the default
+        # CUDA generator; reseeding here makes each Start reproduce from
+        # `self.seed` (0 for the greedy CLI benchmark, random per GUI session).
+        torch.manual_seed(self.seed)
         for v in e.state.values():
             v.zero_()
         e.frames_generated = 0
@@ -408,6 +473,7 @@ class RealtimeEngine:
     # ---- hot path -----------------------------------------------------
     def step(self, frame: np.ndarray | None = None) -> np.ndarray:
         """Consume one 1920-sample frame, return one frame (zeros on the first)."""
+        self._apply_pending()
         if frame is not None:
             np.copyto(self._host_in, frame)
         self.new_frame.copy_(self.pinned_in, non_blocking=True)

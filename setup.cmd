@@ -1,5 +1,6 @@
 @echo off
-rem Download and verify the two model weights (4.9 GB) into weights\.
+rem Download and verify the model files: two weights (4.9 GB) and the
+rem MusicCoCa style prompt encoder (0.6 GB) into weights\.
 setlocal
 cd /d "%~dp0"
 call "%~dp0findpy.cmd"

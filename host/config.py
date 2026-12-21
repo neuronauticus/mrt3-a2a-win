@@ -8,11 +8,12 @@ Home directory resolution:
 
 Layout under the home directory::
 
-    config.json        last devices, mode, buffer, record flag
+    config.json        last devices, mode, buffer, role, prompt, weights_dir
     sessions/          YYYYMMDD_HHMMSS.json (+ .wav when recording)
 
-Weights directory: explicit argument, then ``$MRT3_WEIGHTS``, then
-``<project>/weights``. The CLI keeps writing benchmark results to ``results/``.
+Weights / model files directory: explicit argument, then ``$MRT3_WEIGHTS``,
+then ``weights_dir`` saved in ``config.json``, then ``<project>/weights``.
+The CLI keeps writing benchmark results to ``results/``.
 """
 from __future__ import annotations
 
@@ -23,7 +24,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 APP_NAME = "MRT3 A2A"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
+
+ROLE_NAMES = ("bass", "drums", "other", "bass+drums", "bass+other", "drums+other",
+              "bass+drums+other")
+DEFAULT_ROLE = "bass+drums"
 
 DEFAULT_CONFIG = {
     "out": None,            # {"name", "hostapi", "index"} or None
@@ -31,6 +36,10 @@ DEFAULT_CONFIG = {
     "mode": "lowlatency",   # "lowlatency" | "quality"
     "buffer_frames": 4,     # 4 (default) | 3
     "record": False,
+    "role": DEFAULT_ROLE,   # accompaniment role, see ROLE_NAMES
+    "prompt": "",           # style prompt text ("" = built-in preset, no style claim)
+    "style_resolution": 4,  # 1..12 MusicCoCa tokens used for the prompt
+    "weights_dir": "",      # "" = <project>/weights; otherwise a folder chosen in the window
 }
 
 
@@ -54,26 +63,35 @@ def sessions_dir() -> Path:
     return app_home() / "sessions"
 
 
+def _read_config_file() -> dict:
+    try:
+        data = json.loads(config_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
 def weights_dir(cli=None) -> Path:
-    """Resolve the weights directory: CLI flag > env > <project>/weights."""
+    """Resolve the model directory: CLI flag > env > saved setting > default."""
     if cli:
         return Path(cli)
     env = os.environ.get("MRT3_WEIGHTS")
     if env:
         return Path(env)
+    saved = _read_config_file().get("weights_dir")
+    if isinstance(saved, str) and saved.strip():
+        return Path(saved.strip())
     return ROOT / "weights"
 
 
 def load_config() -> dict:
     cfg = dict(DEFAULT_CONFIG)
-    try:
-        data = json.loads(config_path().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = None
-    if isinstance(data, dict):
-        for k in DEFAULT_CONFIG:
-            if k in data:
-                cfg[k] = data[k]
+    data = _read_config_file()
+    for k in DEFAULT_CONFIG:
+        if k in data:
+            cfg[k] = data[k]
+    if not isinstance(cfg.get("weights_dir"), str):
+        cfg["weights_dir"] = ""
     if cfg.get("mode") not in ("lowlatency", "quality"):
         cfg["mode"] = "lowlatency"
     try:
@@ -82,6 +100,15 @@ def load_config() -> dict:
         cfg["buffer_frames"] = 4
     if cfg["buffer_frames"] not in (3, 4):
         cfg["buffer_frames"] = 4
+    if cfg.get("role") not in ROLE_NAMES:
+        cfg["role"] = DEFAULT_ROLE
+    if not isinstance(cfg.get("prompt"), str):
+        cfg["prompt"] = ""
+    try:
+        res = int(cfg.get("style_resolution"))
+    except (TypeError, ValueError):
+        res = 4
+    cfg["style_resolution"] = min(12, max(1, res))
     cfg["record"] = bool(cfg.get("record"))
     for key in ("out", "in"):
         dev = cfg.get(key)
