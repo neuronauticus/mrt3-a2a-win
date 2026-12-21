@@ -214,6 +214,36 @@ Measurements (SADES Dazzle, exclusive, 48 kHz stereo, block 480):
   priorities), thermal throttling in long sessions (not tested), int4 quality
   (listen).
 
+### Desktop app v0.1.0 (2026-12-20)
+
+The verified host is wrapped in a local Windows desktop app: `install.cmd`
+(pinned `.venv-cu130`), `setup.cmd` (`host.setup`: plain-HTTPS download of the
+two weight files with Range resume, size + sha256 verified), `doctor.cmd`,
+`start.cmd` (Tkinter window, `host.gui`). The window lists WASAPI 48 kHz
+outputs and inputs by name and remembers the choice; mode radio (lowlatency
+default, quality marked experimental), output queue 4 frames (default) or 3,
+record checkbox, Start/Stop, live status polled every 250 ms (step p50/p95/max,
+underruns, dropped input, estimated e2e, VRAM), in-app weight download, Doctor,
+About. The audio path is unchanged: the CLI (`python -m host.app live`) and the
+GUI share `host.session.LiveSession`.
+
+Two 30-minute GUI runs (window open, status polling, SADES WASAPI out 22 / mic
+23, exclusive, lowlatency, block 480, recording off):
+
+| Run | Queue | Steps | p50 | p95 | p99 | max | underrun/overrun/xrun | e2e est |
+|---|---|---:|---:|---:|---:|---:|---|---:|
+| `gui30min` b4 | 4 frames | 45,257 | 28.06 | 29.45 | 30.37 | 33.40 | 0 / 0 / 0 | 192.8 ms |
+| `gui30min` b3 | 3 frames | 45,254 | 28.60 | 30.24 | 30.60 | 34.46 | 0 / 0 / 0 | 163.3 ms |
+
+Both used greedy sampling (`top_k=1`, the then-current engine default) on a
+quiet machine; GPU 47-62 °C, clocks 2745-2760 MHz, VRAM flat 6.52/6.89 GB.
+Files: `results/results_gui_live_lowlatency_wasapi_b4_20261220_gui30min.json`,
+`results/results_gui_live_lowlatency_wasapi_b3_20261220_gui30min.json`,
+`logs/gui_30min_b4.csv`, `logs/gui_30min_b3.csv`. The b3 trial was clean in
+this pair, but buffer 4 remains the default: see the v0.2 note below where
+buffer-3 probes under other machine conditions underran while buffer 4 stayed
+clean.
+
 ## 7. Plan
 
 1. ~~Minimal Windows host + real audio driver~~ - done: 30-second sessions and

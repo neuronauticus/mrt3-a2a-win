@@ -1,0 +1,71 @@
+{
+  "steps": {
+    "n": 45257,
+    "mean": 28.18,
+    "p50": 28.06,
+    "p95": 29.45,
+    "p99": 30.37,
+    "max": 33.4,
+    "over45": 0
+  },
+  "in_fill_frames": {
+    "n": 45257,
+    "mean": 1.0,
+    "p50": 1.0,
+    "p95": 1.0,
+    "p99": 1.0,
+    "max": 1.0,
+    "over45": 0
+  },
+  "out_fill_frames": {
+    "n": 45257,
+    "mean": 4911.92,
+    "p50": 4800.0,
+    "p95": 5760.0,
+    "p99": 6240.0,
+    "max": 6240.0,
+    "over45": 45257
+  },
+  "underrun_frames": 0,
+  "overrun_frames": 0,
+  "xrun_events": 0,
+  "in_drop_frames": 0,
+  "callback_blocks": 361860,
+  "callback_max_ms": 1.45,
+  "wall_seconds": 1810.46,
+  "realtime_ratio": 0.7045,
+  "samplerate": 48000,
+  "vram_start": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "vram_end": {
+    "allocated_gb": 6.52,
+    "reserved_gb": 6.89,
+    "peak_reserved_gb": 6.95
+  },
+  "estimate": {
+    "step_p50_ms": 28.06,
+    "in_wait_ms": 0.0,
+    "out_queue_ms": 100.0,
+    "algorithmic_ms": 40.0,
+    "driver_in_ms": 12.0,
+    "driver_out_ms": 12.7,
+    "end_to_end_ms": 192.8
+  },
+  "devices": {
+    "out": "22:Динамики (SADES Dazzle) [Windows WASAPI]",
+    "in": "23:Microphone (SADES Dazzle) [Windows WASAPI]"
+  },
+  "mode": "lowlatency",
+  "blocksize": 480,
+  "buffer_frames": 4,
+  "cpu_load_pct": 1.2,
+  "max_in_lag_frames": 3,
+  "app": {
+    "name": "MRT3 A2A",
+    "version": "0.1.0",
+    "home": "%USERPROFILE%\\AppData\\Local\\Temp\\opencode\\gui_val_b4"
+  }
+}

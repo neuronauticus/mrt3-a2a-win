@@ -4,6 +4,7 @@ A file for a new session. Read it in full plus `REPORT.md`. That is enough to
 continue without the chat history.
 
 Date: 2026-12-10. Previous session: agent + user.
+App v0.1 (Stages A/B/C) added 2026-12-20: see section 9.
 
 ---
 
@@ -39,8 +40,9 @@ quiet machine, SADES WASAPI out 22 / mic 23, lowlatency, queue 4):
   20.8 ms median over three 15-chirp runs, 15/15, std 0.6-0.8 ms.
 
 Quality mode is marginal on this machine (35-39 ms p50 under background load).
-Next: turn the verified host into a usable app - packaging, weight setup,
-Tkinter window, 30-minute GUI validation. Plan: `APP_PLAN.md`.
+The app layer built on this host (Tkinter window, setup/doctor, `.cmd`
+launchers) is described with its 30-minute GUI validation in section 9.
+Plan: `APP_PLAN.md`.
 Implementation and numbers - §6.6, `host/PLAN.md`.
 
 ---
@@ -440,3 +442,84 @@ LM fusion).
   the corresponding output + processing. This is accompaniment, not "unison".
 - Code Apache-2.0, weights CC-BY-4.0 → attribution in the UI/docs.
 - The Magenta brand/name may not be used.
+
+---
+
+## 9. App v0.1 (Stages A/B/C, 2026-12-20)
+
+`APP_PLAN.md` is the plan; this section is the short record.
+
+### 9.1. What was added
+
+- Packaging: `requirements-cu130.txt` (torch 2.14.1+cu130, torchao 0.18.0,
+  numpy 2.2.6, sounddevice 0.5.6, soundfile 0.14.0, safetensors 0.8.0),
+  `pyproject.toml`, `install.cmd` (creates `.venv-cu130` from `py -3.10`,
+  installs the pins), `setup.cmd` -> `python -m host.setup`, `doctor.cmd` ->
+  `python -m host.doctor`, `start.cmd` -> `python -m host.gui`, `findpy.cmd`.
+  All launchers are plain `.cmd` (`.ps1` is blocked on this machine).
+- `host/setup.py`: plain-HTTPS downloader (Range resume, `.part` files) for
+  `mrt3_base.safetensors` 4,613,080,268 B and `spectrostream.safetensors`
+  246,867,968 B from `magenta-community/magenta-realtime-3` rev
+  `1261f15eb4b46d3caaa0a384491c6166d1d10126`, size + sha256 verified, skip
+  complete files, prints CC-BY-4.0 attribution. Tested on an empty directory,
+  cancel/resume on the 247 MB codec file, corrupt-size detection.
+- `host/doctor.py`: Python/tkinter, torch/CUDA, GPU VRAM, the int4 tensor-core
+  op, weights (size + sha256 unless `--quick`), WASAPI 48 kHz endpoints.
+  On this machine: exit 0, `READY`, 0 warnings.
+- `host/session.py`: `LiveSession` extracted from `host/app.py:cmd_live`
+  (worker, rings, input-lag cap, `FrameRecorder`, `estimate`, error hints);
+  both CLI and GUI use it.
+- `host/config.py`: home = `$MRT3_A2A_HOME` > `<project>/data` when
+  `portable.flag` exists > `%APPDATA%\mrt3-a2a`; `config.json` holds devices
+  (name + hostapi), mode, buffer, record; sessions under `sessions/`.
+- `host/gui.py`: Tkinter window - output/input WASAPI 48 kHz combos (mono mics
+  opened as 1 channel and duplicated), Refresh, mode radio (lowlatency default,
+  quality marked experimental), buffer 4/3, record toggle, Start/Stop,
+  weights download with progress + verification, Doctor, About, status panel
+  polled every 250 ms on the Tk thread, message line. Background threads for
+  model load, downloads and Doctor; they talk to Tk only via a queue.
+
+### 9.2. GUI validation (Stage C)
+
+30-minute GUI runs, window open with status polling, SADES WASAPI out 22 /
+in 23, exclusive, lowlatency, block 480, `nvidia-smi` log in parallel:
+
+| Run | Queue | Steps | p50 | p95 | p99 | max | >45 ms | underrun/overrun/xrun | e2e est | VRAM start=end | GPU |
+|---|---|---:|---:|---:|---:|---:|---:|---|---:|---|---|
+| b4 `gui30min` | 4 | 45,257 | 28.06 | 29.45 | 30.37 | 33.40 | 0 | 0 / 0 / 0 | 192.8 ms | 6.52/6.89 GB | 47-61 °C, 85.3 W mean |
+| b3 `gui30min` | 3 | 45,254 | 28.60 | 30.24 | 30.60 | 34.46 | 0 | 0 / 0 / 0 | 163.3 ms | 6.52/6.89 GB | 49-62 °C, 86.2 W mean |
+
+- Both: `in_drop_frames` 0, input fill p50 1 frame, callback max 1.45 / 0.87 ms,
+  wall 1810.5 / 1810.3 s, GPU clocks 2745-2760 MHz. The output queue settles at
+  its gate: b4 samples mean 4912 frames (p50 4800, p95 5760, max 6240), b3
+  mean 3479 (p50 3360, p95 5280, max 5280) of 480 frames per block - the queue
+  term in `estimate()` is 100 ms for b4 and 70 ms for b3.
+- Files: `results/results_gui_live_lowlatency_wasapi_b4_20261220_gui30min.json`,
+  `results/results_gui_live_lowlatency_wasapi_b3_20261220_gui30min.json`,
+  `logs/gui_30min_b4.csv`, `logs/gui_30min_b3.csv`. The b3 JSON predates the
+  app-version fields (the run used the pre-v0.2 greedy sampler and buffer 3).
+- Stage C criterion 2 (buffer 3 trial: 0 underruns, worst frame <= 40 ms)
+  passed; the plan at v0.1.0 is to make buffer 3 the app default in v0.2.0.
+  v0.1.0 code keeps the default at 4; see the v0.2 notes for a later revision.
+
+Driven checks (temp `MRT3_A2A_HOME`): Start -> model load -> recorded session
+-> Stop (JSON + WAV, 0 underruns) -> Start again without reload; close while
+running saves the session; missing weights / bad device produce a message and
+leave the UI responsive; config persists; weights dialog rejects bad folders
+without switching. Quality mode stays marked experimental in the window
+(marginal on the host: 35-39 ms p50).
+
+### 9.3. Pitfalls specific to the app layer
+
+- Background threads must never touch Tk: the GUI worker results
+  (`loaded`, `load_error`, `weights_progress`, `weights_done`,
+  `weights_error`, `wcheck_progress`, `wcheck_done`, `doctor_done`) are
+  handled in `_poll()` on the Tk thread.
+- `host.doctor.run_checks(wd, quick=..., emit=...)`: `emit` takes one string,
+  not `(level, msg)`.
+- `_show_text` windows are `Toplevel`, not modal; tests close them with
+  `destroy()`.
+- Keep `FrameRecorder` off the worker thread: the worker only calls
+  `recorder.put(out.copy())`; the writer thread owns the WAV.
+- The engine is reused across Start/Stop; `LiveSession.start()` calls
+  `engine.reset()`, which zeroes the model/decoder state before priming.

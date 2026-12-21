@@ -24,7 +24,7 @@ verified token-for-token against the JAX original. Nothing was ported from MLX:
 | Model on CUDA, streaming, real time | ✅ done |
 | int4 quantization + CUDA graphs | ✅ done, bit-exact with eager |
 | Windows host (WASAPI exclusive, ring buffer, MMCSS) | ✅ verified, 0 underruns/overruns in a 30-min session |
-| Desktop app v0.1 (Tkinter window, weight setup, doctor, `.cmd` launchers) | ✅ implemented; 30-min GUI validation below |
+| Desktop app v0.1 (Tkinter window, weight setup, doctor, `.cmd` launchers) | ✅ done; validated by two 30-minute GUI runs (below) |
 
 ## Measurements (40 ms budget per frame, 25 fps)
 
@@ -103,6 +103,32 @@ In the window:
 
 The CLI (`python -m host.app live ...`) remains the headless benchmark and
 writes to `results/` as before.
+
+### GUI validation (Stage C, 2026-12-20)
+
+Two 30-minute GUI sessions (window open, status polling active, SADES WASAPI
+out 22 / mic 23, exclusive, lowlatency, block 480, recording off) ran with an
+`nvidia-smi` log each:
+
+| Run | Queue | Steps | p50 | p95 | p99 | max | >45 ms | underrun/overrun/xrun | input dropped | e2e est | VRAM start=end | GPU |
+|---|---|---:|---:|---:|---:|---:|---:|---|---:|---:|---|---|
+| b4 (`gui30min`) | 4 frames | 45,257 | 28.06 | 29.45 | 30.37 | 33.40 | 0 | 0 / 0 / 0 | 0 | 192.8 ms | 6.52/6.89 GB | 47-61 °C, 85.3 W mean |
+| b3 (`gui30min`) | 3 frames | 45,254 | 28.60 | 30.24 | 30.60 | 34.46 | 0 | 0 / 0 / 0 | 0 | 163.3 ms | 6.52/6.89 GB | 49-62 °C, 86.2 W mean |
+
+Both runs: 1810 s wall, output queue settled at its gate (4800-6240 frames for
+b4, 3360-5280 for b3; queue samples every 40 ms mean 4912 / 3479), input
+backlog at 1 frame, callback max 1.45 / 0.87 ms, GPU clocks 2745-2760 MHz.
+Files: `results/results_gui_live_lowlatency_wasapi_b4_20261220_gui30min.json`,
+`results/results_gui_live_lowlatency_wasapi_b3_20261220_gui30min.json`,
+`logs/gui_30min_b4.csv`, `logs/gui_30min_b3.csv`. The b3 trial met Stage C
+criterion 2 (0 underruns, worst frame ≤ 40 ms): v0.1.0 ships buffer 4 as the
+default; buffer 3 is planned to become the default in the next version.
+
+Lifecycle checks: Start -> Stop -> Start reuses the loaded engine; closing the
+window while running stops audio and saves the session; missing weights and
+bad devices show a message and leave the window responsive; settings persist
+in `config.json`; the weights dialog rejects folders with missing or corrupt
+files and keeps the active folder.
 
 ## Running
 
