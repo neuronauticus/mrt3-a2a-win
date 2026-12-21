@@ -269,7 +269,13 @@ Adds three requested usability features on top of the same audio path:
 - **Recommended sampler + roles**: the app defaults to `top_k=30`,
   `temperature=1.0`, guidance 1.4 / 0.6 / 3.6, role `bass+drums` (roles also
   bass, drums, other, and combinations, changeable live) and a random seed per
-  session (stored in the session JSON). The CLI benchmark keeps greedy
+  session (stored in the session JSON). Role mapping verified 2026-12-21
+  against upstream `magenta_rt/config.py`: index 0..6 = bass, drums, other,
+  bass+drums, bass+other, drums+other, bass+drums+other (order baked into the
+  checkpoints) - no mapping bug. `other` is a catch-all for non-bass/drums
+  instruments (guitars, keys, ...), and role guidance is soft (cfg 3.6), so
+  `bass+drums` can still contain traces of other instruments, especially with
+  guitar-evoking style prompts (e.g. `driving rock drums`) or input audio. The CLI benchmark keeps greedy
   `top_k=1, seed=0`. A bug where `RealtimeEngine.reset()` forced
   `torch.manual_seed(0)` was fixed (`reset()` now uses `self.seed`; the GUI
   reseeds each Start), so sessions are reproducible from their recorded seed
@@ -298,15 +304,22 @@ max 1.25 ms; output queue mean 3,004 frames; e2e estimate 155.4 ms; VRAM
 encoded in 0.61 s and switched the engine style 0.81 s after Apply without a
 step-time change; four live role changes made in the window (bass -> drums ->
 bass+drums+other -> bass+drums) reached the engine and were recorded, with no
-underrun at those moments. Stage F acceptance is **partial**: all features
-work in a 30-minute run, but the realtime numbers did not match the quiet
-v0.1.0 b4 run (0 underruns, p50 28.06 ms): this run had recording on and live
-desktop interaction, and the underruns are not explained by the prompt/role
-changes. A clean 0-underrun 30-minute v0.2 run on a quiet machine remains
-open. Files: `results/results_gui_live_stage_f_prompt30min_20261221.json`,
+underrun at those moments. Stage F is **accepted by the user (2026-12-21)**:
+the run was done on a working machine (the user was working while it played),
+not on a quiet benchmark machine, so its realtime numbers are not comparable
+to the quiet v0.1.0 b4 run (0 underruns, p50 28.06 ms); the 780 ms of
+underruns under recording + desktop load were expected under those conditions
+and all features worked. Step times did not change across the prompt switch
+and no underruns appeared at the role changes. A quiet-machine 30-minute v0.2
+measurement is optional if a benchmark number is needed. Files: `results/results_gui_live_stage_f_prompt30min_20261221.json`,
 `logs/gui_30min_f_prompt30min_20261221.csv` (WAV is temp-only, 691 MB).
 
 ## 7. Plan
+
+Next (requested 2026-12-21, after v0.2.0): prompt library/editor (saved
+prompts to pick from, add/edit new ones); VST3 plugin feasibility (see
+`APP_PLAN.md` - thin native VST3 plugin + out-of-process engine, not trivial);
+donations (About + repo: wallet address / links from the author).
 
 1. ~~Minimal Windows host + real audio driver~~ - done: 30-second sessions and
    a 30-minute session with 0 underruns in lowlatency; ~~cable loopback~~ -

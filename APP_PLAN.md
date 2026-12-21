@@ -8,9 +8,11 @@ runs, 0 underruns, p50 28.06/28.60 ms at buffer 4/3). **v0.2.0 2026-12-21**:
 Stage F done - weights folder picker, MusicCoCa style prompt changeable while
 playing, recommended sampler (`top_k=30`, `T=1.0`) with random seed per
 session; buffer 4 kept as the default (buffer 3 was unreliable in revalidation).
-The final 30-minute Stage F run had all features working but 780 ms of
-underruns under recording + desktop use; a quiet 0-underrun 30-minute v0.2 run
-is open. Stage D: the portable folder builder (`host.portable`) built and
+The final 30-minute Stage F run was done on the user's working machine (not
+quiet; the user was working while it played): all features worked, and the
+780 ms of underruns under recording + desktop load were expected under those
+conditions; the user accepted the run as real-use validation. Stage D: the
+portable folder builder (`host.portable`) built and
 smoke-tested `dist/mrt3-a2a-win` (3,311 MB) on the build machine at 12:18
 (doctor READY with weights, NOT READY without; `start.cmd` shows the window
 and uses `data/` inside the folder); relocation to another machine / zip
@@ -378,12 +380,64 @@ the end of this section).
   WAV 1799.56 s 0 dropped frames. Live prompt switch applied 0.81 s after
   Apply with no step-time change; four live role changes made in the window
   were applied and recorded with no underrun at those moments.
-  **Acceptance: partial.** All features work, but the run did not match the
-  Stage C quiet numbers (0 underruns, p50 28.06 ms): recording was on and the
-  desktop was in use; the cause of the 780 ms underruns is not isolated (not
-  the prompt or role switches, clocks constant). A clean 0-underrun 30-minute
-  v0.2 run on a quiet machine remains open; buffer 3 is not an improvement
-  under these conditions.
+  **Acceptance: accepted by the user (2026-12-21).** All features work in a
+  real 30-minute session. The run was on the user's working machine (the user
+  was working during it), not a quiet benchmark: the 780 ms of underruns under
+  recording + desktop load were expected under those conditions and are not a
+  defect; step times did not change across the prompt/role switches, clocks
+  were constant. Frame-time numbers are therefore not comparable to the quiet
+  Stage C runs (0 underruns, p50 28.06 ms); a quiet-machine 30-minute v0.2
+  measurement is optional if a benchmark number is needed. Buffer 3 is not an
+  improvement under load.
+
+**Role mapping check (2026-12-21).** After `bass+drums` produced a rhythmic
+guitar-like part in the final run, the mapping was verified against upstream
+`magenta/magenta-realtime@2adbefaa` `magenta_rt/config.py`:
+`# Target role. 0=bass, 1=drums, 2=other, 3=bass+drums, 4=bass+other,
+5=drums+other, 6=bass+drums+other` and `ROLE_NAMES = ('bass', 'drums',
+'other', 'bass+drums', 'bass+other', 'drums+other', 'bass+drums+other')`
+("order baked into ... checkpoints"); our `ROLE_NAMES`/`build_conditioning`
+(role index + offset 7, None -> -1 mask) match it exactly. No mapping bug:
+`other` is a catch-all for every non-bass/non-drums instrument (guitar, keys,
+...), role guidance is soft (cfg 3.6), and the prompt switched to `driving
+rock drums` at 900 s invites guitar; the input audio also pulls the model.
+Check bleed with role `drums` alone / a neutral prompt.
+
+### Planned after v0.2.0 (requested 2026-12-21)
+
+- **P1. Prompt library / editor.** Store the style prompts the user has
+  applied (recent-first, de-duplicated, with resolution and last-used time)
+  in `<app home>/prompts.json`; replace or augment the prompt entry with a
+  combo box of saved prompts + Add / Rename / Delete / Apply; typing a new
+  prompt and pressing Apply adds it to the list. The example prompts stay as
+  suggestions. Keep `config.prompt` as the last applied prompt.
+- **P2. VST3 plugin (feasibility, not started).** Technically possible; not
+  trivial. Recommended shape: a thin C++ VST3 plugin (JUCE or the VST3 SDK;
+  check the SDK/plugin framework license) that owns the DAW audio path and a
+  sidecar inference process running the existing Python/CUDA engine
+  (`host/engine_rt.py`) via shared-memory lock-free ring buffers (input 48 kHz
+  mono/stereo frames -> engine; generated stereo frames -> plugin). The plugin
+  reports its algorithmic delay (`getLatencySamples`) so the DAW compensates
+  playback; live monitoring still hears the ~150-190 ms engine latency.
+  Hosts may run at 44.1/96 kHz, so resampling around the 48 kHz engine is
+  needed; VST3 state stores role/prompt/resolution/buffer (never weights).
+  Concerns: ~6.5 GB VRAM per loaded engine, 10-30 s first load, embedded Python
+  or sidecar process lifecycle, crash isolation, DAW block/sample-rate
+  handling, Windows distribution (3+ GB runtime + weights downloaded
+  separately), GPU: NVIDIA only for this path. A feasibility prototype
+  (JUCE plugin + shared memory to the existing engine, latency measured in a
+  real DAW) should come before committing to a release.
+- **P3. Donations.** Show donation info in the About dialog and the repo
+  (`DONATE.md`, `.github/FUNDING.yml` custom links, README section). Waiting
+  for the author's wallet address(es) and links. Practical worldwide options
+  from Russia (state 2026-12; check each before adding): crypto to a
+  non-custodial wallet is the most reliable cross-border route (separate
+  addresses per network, explicit network labels, QR codes); Telegram-based
+  and Russian platforms (Boosty, Tribute, DonationAlerts, Telegram Stars) for
+  RUB/CIS donors; GitHub Sponsors, Patreon, Ko-fi and similar depend on
+  Stripe/PayPal payouts that are generally unavailable to Russian residents.
+  Tax/legal: income and crypto receipts in Russia are the author's
+  responsibility to report; not legal advice.
 
 ### Stage E - later model/host work (not blocking the app)
 

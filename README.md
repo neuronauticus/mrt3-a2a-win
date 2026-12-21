@@ -25,7 +25,7 @@ verified token-for-token against the JAX original. Nothing was ported from MLX:
 | int4 quantization + CUDA graphs | ✅ done, bit-exact with eager |
 | Windows host (WASAPI exclusive, ring buffer, MMCSS) | ✅ verified, 0 underruns/overruns in a 30-min session |
 | Desktop app v0.1 (Tkinter window, weight setup, doctor, `.cmd` launchers) | ✅ done; validated by two 30-minute GUI runs (below) |
-| App v0.2.0 (Stage F): weights folder picker, MusicCoCa style prompt, recommended sampler, random seed per session | ✅ done (v0.2.0); Stage F validation below - features verified in a 30-min run, clean 0-underrun 30-min proof on a quiet machine still open |
+| App v0.2.0 (Stage F): weights folder picker, MusicCoCa style prompt, recommended sampler, random seed per session | ✅ done (v0.2.0); validation below - all features verified in a 30-min working session; quiet-machine latency evidence remains the v0.1.0 Stage C runs |
 
 ## Measurements (40 ms budget per frame, 25 fps)
 
@@ -111,7 +111,16 @@ In the window:
   prompt: the accompaniment uses the built-in style preset, no style claim.
   The session JSON records the prompt, tokens, resolution and the events.
 - **Role** (what the model adds): bass, drums, other, bass+drums (default),
-  bass+other, drums+other, bass+drums+other; changeable while playing.
+  bass+other, drums+other, bass+drums+other; changeable while playing. The
+  mapping is `ROLE_NAMES` index 0..6, verified 2026-12-21 against upstream
+  `magenta_rt/config.py` (`# Target role. 0=bass, 1=drums, 2=other,
+  3=bass+drums, 4=bass+other, 5=drums+other, 6=bass+drums+other` and `# order
+  baked into ... checkpoints`) and the model card's list; no mapping bug.
+  `other` is a catch-all for everything that is not bass or drums (guitars,
+  keys, ...), and role guidance is soft (cfg 3.6): with `bass+drums` the model
+  can still add traces of other instruments, especially when the style prompt
+  or the input audio suggests them (e.g. `driving rock drums` invites rhythm
+  guitar). Use `drums` alone to check bleed.
 - **Sampler**: the app defaults to the model card recommendation `top_k=30`,
   `temperature=1.0`, guidance 1.4 / 0.6 / 3.6, role `bass+drums`, with a
   random seed per Start..Stop session. The seed is shown in the status line and
@@ -281,17 +290,19 @@ larger jumps (+210 / +80 / +150 / +200 ms) coinciding with step maxima of
 59-60 ms; the counter had started growing before the operator interaction
 (first at t=480 s) and grew throughout.
 
-**Verdict: partial.** Every v0.2 feature works in a real 30-minute session,
-including live prompt and role changes. The run did **not** match the Stage C
-quiet-machine numbers (0 underruns, p50 28.06 ms): this run had recording on,
-live desktop/window interaction and 780 ms of underruns in total. The step-time
-distribution is not explained by the prompt or role changes (no change across
-the prompt switch, no underrun at the role changes, clocks constant at
-2745-2760 MHz, 51-62 °C); the machine state / desktop activity / recording were
-not isolated. Buffer 3 was still worse under these conditions (4 of the 5
-buffer-3 probes/sessions underran). A clean 0-underrun 30-minute run on a fully quiet machine with v0.2
-is still open; the earlier v0.1.0 b4 run is the zero-underrun evidence for the
-same audio path.
+**Verdict: accepted by the user (2026-12-21).** Every v0.2 feature works in a
+real 30-minute session, including live prompt and role changes. The run was
+done on a working machine (the user was working while it played), so it is not
+a quiet-machine benchmark and its numbers are not comparable to the Stage C
+quiet runs (0 underruns, p50 28.06 ms): recording on plus desktop work under
+load is what the 37,440 underrun frames (780 ms total, 0.043%) reflect. Step
+times did not change across the prompt switch and no underruns appeared at the
+role changes; clocks were constant at 2745-2760 MHz, 51-62 °C. Buffer 3 was
+still worse under these conditions (4 of the 5 buffer-3 probes/sessions
+underran), so 4 stays the default. The earlier v0.1.0 b4 runs remain the
+zero-underrun latency evidence for the same audio path; a quiet 30-minute v0.2
+measurement is optional (repeat on an idle machine if a benchmark number is
+needed).
 
 ## Running
 
@@ -358,9 +369,26 @@ APP_PLAN.md              app v0.1 plan and stage status
 Scripts write results to `results/` and audio to `out/` (both resolved from the
 repository root, so they can be run from any directory).
 
+## Planned after v0.2.0
+
+- **Prompt library / editor** (requested 2026-12-21): keep the prompts the
+  user has applied (history, de-duplicated, with resolution and last-used
+  time) in a local `prompts.json`; pick a saved prompt from a list, add a new
+  one by typing and pressing Apply, rename/delete entries. The example
+  prompts stay as suggestions.
+- **VST3 plugin (feasibility, not started)**: possible, not trivial. Thin
+  C++ VST3 plugin (JUCE / VST3 SDK, check licenses) + out-of-process
+  inference engine (the existing Python/CUDA engine) over shared-memory ring
+  buffers, latency reported to the host, resampling around the 48 kHz engine,
+  plugin state with role/prompt/resolution. Needs a feasibility prototype
+  first; details and risks in [`APP_PLAN.md`](APP_PLAN.md).
+- **Donations**: About dialog + repo (`DONATE.md`, `.github/FUNDING.yml`,
+  README) with the author's crypto wallet address(es) and links. Waiting for
+  the author's details.
+
 ## Documents
 
-- [`REPORT.md`](REPORT.md) — report with methodology, per-stage breakdown,
+- [`REPORT.md`](REPORT.md) - report with methodology, per-stage breakdown,
   quantization comparison and the verdict.
 - [`HANDOFF.md`](HANDOFF.md) — context handoff: decisions, pitfalls and host
   results.

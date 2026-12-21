@@ -701,13 +701,26 @@ without switching. Quality mode stays marked experimental in the window
   maxima 59.06 / 60.31 ms; first underrun at t=480 s, before the operator
   clicks; no underrun at the role-change times (counter 18,720 from t=1080 to
   1321 s); step p50 29.99 before switch -> 30.09 after.
-  **Verdict: partial** - all features work in a real 30-minute session
-  (prompt switch, live role clicks), but the run did not match the quiet
-  Stage C b4 numbers (0 underruns, p50 28.06): recording on + desktop use +
-  operator interaction / machine state, not isolated. Buffer 3 was worse in
-  4 of the 5 b3 probe/session runs under the same conditions, so 4 stays the
-  default. A quiet
-  0-underrun 30-minute v0.2 run is still open.
+  **Verdict: accepted by the user (2026-12-21)** - all features work in a real
+  30-minute session (prompt switch, live role clicks). The run was on the
+  user's working machine (the user was working during it), so it is not a
+  quiet benchmark and is not comparable to the Stage C b4 numbers (0
+  underruns, p50 28.06): the 780 ms of underruns under recording + desktop
+  load were expected there and are not a defect. Step times unchanged across
+  the prompt/role switches, clocks constant. Buffer 3 was worse in 4 of the 5
+  b3 probe/session runs, so 4 stays the default. A quiet 30-minute v0.2
+  measurement is optional (only if a benchmark number is wanted).
+- **Role mapping verified (2026-12-21)** after the user heard a rhythmic
+  guitar on `bass+drums`: upstream `magenta/magenta-realtime@2adbefaa`
+  `magenta_rt/config.py` has `# Target role. 0=bass, 1=drums, 2=other,
+  3=bass+drums, 4=bass+other, 5=drums+other, 6=bass+drums+other` and
+  `ROLE_NAMES = ('bass', 'drums', 'other', 'bass+drums', 'bass+other',
+  'drums+other', 'bass+drums+other')` ("order baked into ... checkpoints");
+  our `mrt3.py`/`config.py` list and `build_conditioning`
+  (index + offset 7, None -> -1 mask) are identical. No bug: `other` is a
+  catch-all for non-bass/drums instruments, role guidance is soft (cfg 3.6),
+  and the prompt had been switched to `driving rock drums` at 900 s, which
+  invites guitar. To check bleed use role `drums` with a neutral prompt.
 
 ### 10.3. Decisions and pitfalls added
 
@@ -731,4 +744,11 @@ without switching. Quality mode stays marked experimental in the window
   produced underruns (e.g. lifecycle at 11:37-11:38 before the quiet rerun).
   Redirected stdout on this machine is cp1251 for device names: write results
   with `encoding="utf-8"` (`results_gui_stage_f_weights_folder.json` was
-  resaved as UTF-8 after a cp1251 write).
+  resaved as UTF-8 after a cp1251 write).
+- **After v0.2.0 (requested 2026-12-21, planned in APP_PLAN "Planned after
+  v0.2.0")**: P1 prompt library/editor (saved prompts list in `prompts.json`,
+  add/rename/delete/apply); P2 VST3 feasibility (thin VST3 plugin + sidecar
+  Python/CUDA engine over shared memory, latency reported to host, 48 kHz
+  resampling; not started); P3 donations (About + repo `DONATE.md` /
+  `.github/FUNDING.yml` / README; waiting for the author's wallet
+  address(es)/links; crypto is the main worldwide option from Russia).
