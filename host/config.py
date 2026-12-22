@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 APP_NAME = "MRT3 A2A"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.2.1"
 
 ROLE_NAMES = ("bass", "drums", "other", "bass+drums", "bass+other", "drums+other",
               "bass+drums+other")

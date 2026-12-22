@@ -16,6 +16,7 @@ import queue
 import random
 import threading
 import time
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 
@@ -31,6 +32,10 @@ MAX_IN_LAG_FRAMES = 3
 TOP_K = 30
 TEMPERATURE = 1.0
 DL_LABEL = "Download model files (5.4 GB)"
+REPO_URL = "https://github.com/neuronauticus/mrt3-a2a-win"
+DONATE_URL = "https://boosty.to/neuronaut/donate"
+DONATE_BTC = "bc1qvzrkj9zylr8exxy58twm7vjkytgk64kt0r84rj"
+DONATE_ETH = "0x4631389441E6cf71048bEFb28BB8D4EA92B1a955"
 PROMPT_NOTE_DEFAULT = (
     "No prompt: the accompaniment uses the built-in style preset. "
     "Type a style prompt above and press Apply."
@@ -350,6 +355,9 @@ class App:
         self.doc_btn.pack(side="left", padx=(18, 0))
         self.about_btn = ttk.Button(bar, text="About", width=8, command=self._on_about)
         self.about_btn.pack(side="left", padx=(6, 0))
+        self.donate_btn = ttk.Button(bar, text="Donate", width=8,
+                                     command=self._on_donate)
+        self.donate_btn.pack(side="left", padx=(6, 0))
 
         # ---- status ------------------------------------------------------
         st = ttk.LabelFrame(main, text="Status", padding=8)
@@ -1057,7 +1065,8 @@ class App:
         if p.is_file():
             notice = p.read_text(encoding="utf-8", errors="replace").strip()
         text = (f"{APP_NAME} {APP_VERSION}\n"
-                f"Windows realtime accompaniment host for MRT3.\n\n"
+                f"Windows realtime accompaniment host for MRT3.\n"
+                f"Repository: {REPO_URL}\n\n"
                 f"Code: Apache-2.0. Model weights: CC-BY-4.0, downloaded separately,\n"
                 f"not included in the repository.\n"
                 f"Not affiliated with or endorsed by Google or the Magenta project.\n\n"
@@ -1065,8 +1074,19 @@ class App:
                 f"Weights: {self.weights_dir}\n"
                 f"Style prompt encoder: {prompt_dir(self.weights_dir)} "
                 f"(MusicCoCa TFLite models, CC-BY-4.0)\n\n"
+                f"--- Donations ---\n"
+                f"Boosty (cards, Telegram Stars): {DONATE_URL}\n"
+                f"Bitcoin (BTC, native SegWit): {DONATE_BTC}\n"
+                f"Ethereum (ETH, ERC-20): {DONATE_ETH}\n"
+                f"Send BTC only on Bitcoin and ETH/ERC-20 only on Ethereum.\n\n"
                 f"--- NOTICE ---\n{notice}")
         self._show_text(f"About {APP_NAME}", text)
+
+    def _on_donate(self) -> None:
+        try:
+            webbrowser.open(DONATE_URL, new=2)
+        except Exception as e:  # pragma: no cover - depends on the desktop
+            self._message(f"Could not open the browser ({e}). Donation link: {DONATE_URL}")
 
     # ---- queue / polling -------------------------------------------------
     def _handle_event(self, kind: str, payload) -> None:
@@ -1236,8 +1256,15 @@ class App:
         frame.rowconfigure(0, weight=1)
         txt.insert("1.0", text)
         txt.configure(state="disabled")
-        ttk.Button(frame, text="Close", command=win.destroy).grid(row=1, column=0,
-                                                                  columnspan=2, pady=(8, 0))
+
+        def _copy() -> None:
+            win.clipboard_clear()
+            win.clipboard_append(text)
+
+        btns = ttk.Frame(frame)
+        btns.grid(row=1, column=0, columnspan=2, pady=(8, 0))
+        ttk.Button(btns, text="Copy", command=_copy).pack(side="left", padx=(0, 6))
+        ttk.Button(btns, text="Close", command=win.destroy).pack(side="left")
         win.bind("<Escape>", lambda e: win.destroy())
         win.update_idletasks()
         win.geometry(f"+{self.root.winfo_rootx() + 40}+{self.root.winfo_rooty() + 40}")

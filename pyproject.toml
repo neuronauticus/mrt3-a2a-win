@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mrt3-a2a-win"
-version = "0.2.0"
+version = "0.2.1"
 description = "Windows realtime accompaniment app for MRT3 (Magenta RT 3 PyTorch port): WASAPI exclusive audio, CUDA-graph engine, Tkinter GUI, style prompt (MusicCoCa)"
 readme = "README.md"
 requires-python = ">=3.10"

@@ -1,30 +1,3 @@
-# HANDOFF: MRT3 A2A on Windows / RTX 4060 Ti 16 GB
-
-A file for a new session. Read it in full plus `REPORT.md`. That is enough to
-continue without the chat history.
-
-Date: 2026-12-10. Previous session: agent + user.
-App v0.1 (Stages A/B/C) added 2026-12-20: see section 9.
-App v0.2.0 (Stage F: weights folder, style prompt, sampler/seed) added 2026-12-21: see section 10.
-
----
-
-## 0. TL;DR
-
-**The model and the minimal Windows host both work.**
-
-MRT3 A2A (big + depth) on PyTorch/CUDA fits into real time on a 4060 Ti:
-
-| Mode | p50 | p95 | p99 | max |
-|---|---:|---:|---:|---:|
-| bf16, LM graph | 53.3 | 54.8 | — | 55.5 |
-| **int4 big, depth bf16, all graphs** | **33.95** | **37.48** | **38.27** | **40.08** |
-| int4 big+depth, all graphs | 28.19 | 29.46 | 29.97 | 31.11 |
-
-The host (WASAPI exclusive, 48 kHz stereo, block 480, MMCSS, SPSC rings) was
-verified with 30-second sessions and a **full 30-minute session** (2026-12-19,
-quiet machine, SADES WASAPI out 22 / mic 23, lowlatency, queue 4):
-
 - 30-minute session: **0 underrun, 0 overrun, 0 xrun**, p50 27.49 / p95 28.10 /
   p99 29.32 / max 30.43 ms, no frame above 45 ms, VRAM flat
   (6.52/6.89 GB start = end), GPU max 64 °C;
@@ -745,12 +718,27 @@ without switching. Quality mode stays marked experimental in the window
   Redirected stdout on this machine is cp1251 for device names: write results
   with `encoding="utf-8"` (`results_gui_stage_f_weights_folder.json` was
   resaved as UTF-8 after a cp1251 write).
+- **v0.2.1 (2026-12-22)**: version bumped to `0.2.1` (`host/config.py`,
+  `pyproject.toml`). Donations: `DONATE.md`, `.github/FUNDING.yml` (`custom`:
+  Boosty link), README "Donations" section, About dialog shows repo URL +
+  Boosty + BTC + ETH, new `Donate` button opens Boosty in the browser,
+  `_show_text` dialogs (About/Doctor) got a `Copy` button so wallet addresses
+  can be copied. README split per the user's request (2026-12-22): README now
+  only has the project description, short results, installation, GUI controls,
+  donations, links to the original
+  [magenta/magenta-realtime](https://github.com/magenta/magenta-realtime);
+  detailed measurements, Stage C/Stage F validation, buffer probes, probe/CLI
+  workflow and layout moved to `VALIDATION.md`. Author's donation details
+  ("for now, review later"): Boosty <https://boosty.to/neuronaut/donate>, BTC
+  (native SegWit) `bc1qvzrkj9zylr8exxy58twm7vjkytgk64kt0r84rj`, ETH/ERC-20
+  `0x4631389441E6cf71048bEFb28BB8D4EA92B1a955`. The ignored `dist/` portable
+  folder was built for 0.2.0 and must be rebuilt (`python -m host.portable`)
+  to show 0.2.1 / the new About text.
 - **Commit identity**: local repo config is `neuronauticus
   <371145225+neuronauticus@users.noreply.github.com>` since 2026-12-21.
 - **After v0.2.0 (requested 2026-12-21, planned in APP_PLAN "Planned after
   v0.2.0")**: P1 prompt library/editor (saved prompts list in `prompts.json`,
   add/rename/delete/apply); P2 VST3 feasibility (thin VST3 plugin + sidecar
   Python/CUDA engine over shared memory, latency reported to host, 48 kHz
-  resampling; not started); P3 donations (About + repo `DONATE.md` /
-  `.github/FUNDING.yml` / README; waiting for the author's wallet
-  address(es)/links; crypto is the main worldwide option from Russia).
+  resampling; not started); P3 donations - **done 2026-12-22 (v0.2.1)**, see
+  the v0.2.1 bullet above.

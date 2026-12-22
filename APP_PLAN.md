@@ -1,33 +1,3 @@
-# From verified host to a usable Windows app: plan
-
-Date: 2026-12-20; updated 2026-12-21 (v0.2.0 / Stage F results). Basis:
-`REPORT.md`, `HANDOFF.md`, `host/PLAN.md`, `host/LOOPBACK.md`.
-
-State: **v0.1.0 tagged 2026-12-20** (host + Tkinter app, two 30-minute GUI
-runs, 0 underruns, p50 28.06/28.60 ms at buffer 4/3). **v0.2.0 2026-12-21**:
-Stage F done - weights folder picker, MusicCoCa style prompt changeable while
-playing, recommended sampler (`top_k=30`, `T=1.0`) with random seed per
-session; buffer 4 kept as the default (buffer 3 was unreliable in revalidation).
-The final 30-minute Stage F run was done on the user's working machine (not
-quiet; the user was working while it played): all features worked, and the
-780 ms of underruns under recording + desktop load were expected under those
-conditions; the user accepted the run as real-use validation. Stage D: the
-portable folder builder (`host.portable`) built and
-smoke-tested `dist/mrt3-a2a-win` (3,311 MB) on the build machine at 12:18
-(doctor READY with weights, NOT READY without; `start.cmd` shows the window
-and uses `data/` inside the folder); relocation to another machine / zip
-transfer is not tested yet. Details in Stage C / Stage F below and
-`HANDOFF.md` sections 10-11.
-
-## 1. Target for v0.1
-
-A local, self-contained Windows desktop app (working name "MRT3 A2A", repo
-`mrt3-a2a-win`, home `github.com/neuronauticus/mrt3-a2a-win`) for one
-use case: connect a microphone, hear the accompaniment. No launcher ecosystem:
-the build is installed on its own or runs from a portable folder.
-
-User flow on a machine with an NVIDIA GPU and 12+ GB VRAM:
-
 1. `install.cmd` (or the portable folder's `start.cmd`) - bring up the Python
    environment / bundled runtime with the pinned dependencies.
 2. `setup.cmd` or the in-app first-run dialog - download the two weight files
@@ -427,17 +397,18 @@ Check bleed with role `drums` alone / a neutral prompt.
   separately), GPU: NVIDIA only for this path. A feasibility prototype
   (JUCE plugin + shared memory to the existing engine, latency measured in a
   real DAW) should come before committing to a release.
-- **P3. Donations.** Show donation info in the About dialog and the repo
-  (`DONATE.md`, `.github/FUNDING.yml` custom links, README section). Waiting
-  for the author's wallet address(es) and links. Practical worldwide options
-  from Russia (state 2026-12; check each before adding): crypto to a
-  non-custodial wallet is the most reliable cross-border route (separate
-  addresses per network, explicit network labels, QR codes); Telegram-based
-  and Russian platforms (Boosty, Tribute, DonationAlerts, Telegram Stars) for
-  RUB/CIS donors; GitHub Sponsors, Patreon, Ko-fi and similar depend on
-  Stripe/PayPal payouts that are generally unavailable to Russian residents.
-  Tax/legal: income and crypto receipts in Russia are the author's
-  responsibility to report; not legal advice.
+- **P3. Donations - done 2026-12-22 (v0.2.1).** Details supplied by the
+  author on 2026-12-22 ("for now, review later"): Boosty
+  <https://boosty.to/neuronaut/donate>, BTC (native SegWit)
+  `bc1qvzrkj9zylr8exxy58twm7vjkytgk64kt0r84rj`, ETH/ERC-20
+  `0x4631389441E6cf71048bEFb28BB8D4EA92B1a955`. Where they live: About dialog
+  in the app (repo URL, Boosty, BTC, ETH) + a `Donate` button opening Boosty
+  in the browser + a `Copy` button in text dialogs (so wallet addresses can be
+  copied); repo `DONATE.md` (asset/network/address table and warnings),
+  `.github/FUNDING.yml` (`custom: ["https://boosty.to/neuronaut/donate"]`;
+  GitHub `custom` accepts links only, so the crypto addresses stay in
+  `DONATE.md`/README/About), README "Donations" section. Later additions (QR
+  codes, more networks, RU/Telegram platforms) are open.
 
 ### Stage E - later model/host work (not blocking the app)
 

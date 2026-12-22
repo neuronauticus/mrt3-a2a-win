@@ -319,7 +319,11 @@ measurement is optional if a benchmark number is needed. Files: `results/results
 Next (requested 2026-12-21, after v0.2.0): prompt library/editor (saved
 prompts to pick from, add/edit new ones); VST3 plugin feasibility (see
 `APP_PLAN.md` - thin native VST3 plugin + out-of-process engine, not trivial);
-donations (About + repo: wallet address / links from the author).
+donations - done 2026-12-22 (v0.2.1: About dialog + `Donate`/`Copy` buttons,
+`DONATE.md`, `.github/FUNDING.yml`, README section; see `APP_PLAN.md`).
+v0.2.1 also split the README: the short `README.md` covers the description,
+results, installation, GUI controls and donations; detailed measurements and
+validation moved to `VALIDATION.md`.
 
 1. ~~Minimal Windows host + real audio driver~~ - done: 30-second sessions and
    a 30-minute session with 0 underruns in lowlatency; ~~cable loopback~~ -
