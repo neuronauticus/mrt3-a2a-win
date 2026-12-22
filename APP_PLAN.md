@@ -1,3 +1,38 @@
+# From verified host to a usable Windows app: plan
+
+Date: 2026-12-20; updated 2026-12-22 (v0.2.1: donations, README split into
+README + VALIDATION.md). Basis:
+`REPORT.md`, `HANDOFF.md`, `host/PLAN.md`, `host/LOOPBACK.md`.
+
+State: **v0.1.0 tagged 2026-12-20** (host + Tkinter app, two 30-minute GUI
+runs, 0 underruns, p50 28.06/28.60 ms at buffer 4/3). **v0.2.0 2026-12-21**:
+Stage F done - weights folder picker, MusicCoCa style prompt changeable while
+playing, recommended sampler (`top_k=30`, `T=1.0`) with random seed per
+session; buffer 4 kept as the default (buffer 3 was unreliable in revalidation).
+The final 30-minute Stage F run was done on the user's working machine (not
+quiet; the user was working while it played): all features worked, and the
+780 ms of underruns under recording + desktop load were expected under those
+conditions; the user accepted the run as real-use validation. Stage D: the
+portable folder builder (`host.portable`) built and
+smoke-tested `dist/mrt3-a2a-win` (3,311 MB) on the build machine at 12:18
+(doctor READY with weights, NOT READY without; `start.cmd` shows the window
+and uses `data/` inside the folder); relocation to another machine / zip
+transfer is not tested yet. Details in Stage C / Stage F below and
+`HANDOFF.md` sections 10-11. **v0.2.1 2026-12-22**: donations (About dialog +
+Donate button + `DONATE.md` + `.github/FUNDING.yml` + README), README split
+(short README; detailed measurements and validation moved to `VALIDATION.md`);
+author metadata (`NOTICE`, `pyproject.toml`), docs, results and logs are under
+`neuronauticus`; `origin` is `neuronauticus/mrt3-a2a-win`.
+
+## 1. Target for v0.1
+
+A local, self-contained Windows desktop app (working name "MRT3 A2A", repo
+`mrt3-a2a-win`, home `github.com/neuronauticus/mrt3-a2a-win`) for one
+use case: connect a microphone, hear the accompaniment. No launcher ecosystem:
+the build is installed on its own or runs from a portable folder.
+
+User flow on a machine with an NVIDIA GPU and 12+ GB VRAM:
+
 1. `install.cmd` (or the portable folder's `start.cmd`) - bring up the Python
    environment / bundled runtime with the pinned dependencies.
 2. `setup.cmd` or the in-app first-run dialog - download the two weight files
@@ -467,4 +502,28 @@ Check bleed with role `drums` alone / a neutral prompt.
 3. App displays the estimated end-to-end latency live (200-242 ms depending
    on the chosen queue).
 4. Stop and window close return the audio device safely; restart works
-   without reloading the engine.
+   without reloading the engine.
+5. README/NOTICE/licenses updated; weights never in git; HF revision pinned;
+   attributed as Apache-2.0 code + CC-BY-4.0 weights, no Magenta branding.
+
+## 5. Open decisions
+
+| # | Decision | Status / recommendation |
+|---|---|---|
+| 1 | UI toolkit | **Tkinter window + `.cmd` launchers (agreed 2026-12-20)** |
+| 2 | Distribution | **independent install or portable, no Pinokio (decided 2026-12-20)**; portable folder with bundled CPython is the primary target (Stage D), `install.cmd` venv is the developer lane |
+| 3 | Audio input choice | **required in v0.1**: input + output pickers in the window, persisted; mono mics duplicated to stereo |
+| 4 | Default output queue | **4 frames (revised 2026-12-21, v0.2.0)**. Buffer 3 looked clean in one 30-min greedy run, but buffer-3 probes with the v0.2 app underran in 4 of 5 runs (480-3,840 frames) while buffer 4 had 0 underruns in every probe and short run (the final 30-minute run at buffer 4 had 780 ms total under recording + desktop use and was still better than buffer 3). Keep 4 as default; 3 stays a lower-latency option with a warning. Sampling (`top_k=30` vs greedy) is not the cause (A/B in one process). |
+| 5 | Quality mode in UI | Keep visible but marked experimental; lowlatency default |
+| 6 | Package layout | Keep `host/`; add `host/gui.py`, `host/session.py`, `host/setup.py`, `host/doctor.py`, `host/prompt.py`; no rename churn |
+| 7 | Session storage | portable: app folder; installed/CLI: `%APPDATA%\mrt3-a2a\sessions\`; CLI results stay in `results/` |
+| 8 | Downloads | **plain HTTPS (`urllib`) with Range resume in `host/setup.py`, no `huggingface_hub` dependency**; pinned revisions `1261f15e...` (base weights) and `d432ee58...` (MusicCoCa prompt files), size + sha256 verified (tested with cancel/resume) |
+| 9 | Hosting | **done 2026-12-22**: `https://github.com/neuronauticus/mrt3-a2a-win` (public), `origin` set to it; every commit is authored and committed by `neuronauticus <371145225+neuronauticus@users.noreply.github.com>`; annotated tags `v0.1.0`, `v0.2.0`, `v0.2.1` are tagged by `neuronauticus`. |
+| 20 | Author metadata | **done 2026-12-22**: `NOTICE` = `Copyright 2026 neuronauticus`; `pyproject.toml` author = `neuronauticus <371145225+neuronauticus@users.noreply.github.com>`; commits and tags are authored/committed/tagged by `neuronauticus`; docs, logs and results JSON use `%USERPROFILE%\...` for the local user folder. |
+| 10 | Weights location | **done in v0.2.0**: "Weights folder..." dialog in the window - "Use this folder (verify)" (size + sha256 off the Tk thread, 4.0 s for a copied 4.86 GB folder) or "Download here"; persisted `weights_dir`; precedence `--weights` > `MRT3_WEIGHTS` > `weights_dir` > `<project>/weights`; switching folders releases a loaded engine |
+| 11 | Style prompt | **done in v0.2.0**: MusicCoCa TFLite text path (`text_encoder.tflite`, `mapper.tflite`, `pretrained_vector_quantizer.tflite`, `spm.model` in `<weights>/musiccoca/`, 577,780,544 B, sha256 verified), 12 RVQ tokens, resolution 1-12 default 4, encode 0.5-0.9 s, live switch while playing; prompt applied at Start/Apply, empty prompt = built-in preset |
+| 12 | Sampler default | **done in v0.2.0**: app default `top_k=30`, `temperature=1.0`, cfg 1.4 / 0.6 / 3.6, role `bass+drums`, random seed per session (fixed a bug where `reset()` forced seed 0; same seed now reproduces a session). Greedy `top_k=1, seed=0` only for the CLI benchmark. A/B: `top_k=30` is not slower than greedy. Role mapping verified against upstream (`ROLE_NAMES` index 0..6); role guidance is soft, `other` is a catch-all, so `bass+drums` can contain guitar traces with guitar-evoking prompts/input. |
+| 13 | Prompt library/editor | **planned 2026-12-21 (P1, not started)**: saved prompts list (history, add/rename/delete, pick to apply) in `prompts.json` |
+| 14 | VST3 plugin | **feasibility only (P2, not started)**: thin VST3 plugin + sidecar Python/CUDA engine over shared memory; NVIDIA GPU, ~7 GB VRAM, ~150-190 ms latency reported to host, 48 kHz engine resampling, check SDK/framework licenses |
+| 15 | Donations | **done 2026-12-22 (v0.2.1)**: About dialog (repo URL, Boosty, BTC, ETH), `Donate` button (opens Boosty), `Copy` button in text dialogs; repo `DONATE.md`, `.github/FUNDING.yml` (`custom`: Boosty), README section. Author's details supplied 2026-12-22 ("for now, review later"); later additions (QR, more networks, RU/Telegram platforms) open. |
+| 16 | Colab notebook | **planned 2026-12-22 (P4, feasibility, not started)**: offline/file-to-file accompaniment in a Colab notebook (Linux, PyTorch/CUDA compute path is portable). Not live: no audio device in the VM, network round trip breaks the 40 ms budget. Free T4 (sm_75) cannot run the int4 op - bf16 fallback (~53 ms/frame) or paid L4/A100; ephemeral sessions, Python newer than pinned 3.10. Details in "Planned after v0.2.0" P4. |
