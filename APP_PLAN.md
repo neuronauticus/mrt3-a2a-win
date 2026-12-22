@@ -373,7 +373,7 @@ guitar-like part in the final run, the mapping was verified against upstream
 rock drums` at 900 s invites guitar; the input audio also pulls the model.
 Check bleed with role `drums` alone / a neutral prompt.
 
-### Planned after v0.2.0 (requested 2026-12-21)
+### Planned after v0.2.0 (requested 2026-12-21; P4 requested 2026-12-22)
 
 - **P1. Prompt library / editor.** Store the style prompts the user has
   applied (recent-first, de-duplicated, with resolution and last-used time)
@@ -409,6 +409,41 @@ Check bleed with role `drums` alone / a neutral prompt.
   GitHub `custom` accepts links only, so the crypto addresses stay in
   `DONATE.md`/README/About), README "Donations" section. Later additions (QR
   codes, more networks, RU/Telegram platforms) are open.
+- **P4. Colab notebook (requested 2026-12-22; feasibility, not started).**
+  Is it theoretically possible to run a notebook in Google Colab on their
+  Linux? The compute path is plain PyTorch/CUDA (`code/mrt3_torch`,
+  `host/engine_rt.py`) and the model files download over plain HTTPS, so it
+  is not Windows-specific; only the audio host (`host/session.py`
+  MMCSS/WASAPI, `host/audio_io.py`, the `.cmd` launchers, `host/gui.py`) is.
+  A notebook can realistically do **offline / file-to-file** work on Colab
+  (Linux x86_64): download the 5.4 GB of weights into the VM (or cache on
+  Google Drive), take an uploaded/recorded 48 kHz WAV, render the
+  accompaniment with a prompt/resolution/role (`cmd_render`-style loop around
+  `RealtimeEngine`), then play and download the result; optional
+  Gradio/ipywidgets form. Constraints to plan for:
+  1. **No live microphone / real-time monitoring**: the Colab VM has no audio
+     device (no WASAPI; PortAudio has nothing to open) and a browser audio
+     round trip would add network latency far beyond the 40 ms frame budget.
+  2. **GPU class**: the free tier is a T4 16 GB (Turing, sm_75), which does
+     not support the int4 tensor-core op (`_weight_int4pack_mm` needs
+     sm_80+), so the int4 path cannot run there. On T4 the bf16 eager path
+     fits (~6.2 GB) but runs ~53 ms/frame - offline render only (about 1.3x
+     slower than real time). L4 (Ada, sm_89, 24 GB) or A100 (Ampere, sm_80)
+     compute units should run the int4 + CUDA-graph path like the 4060 Ti.
+  3. **Session limits**: free runtimes are ephemeral (idle and maximum
+     runtime limits), so the weights must be re-downloaded each session or
+     cached on Drive; no persistent install.
+  4. **Environment**: Colab Python is newer than the pinned 3.10 - use the
+     torch/torchao build available for Colab's CUDA driver instead of the
+     pinned cu130 wheels; `ai-edge-litert` + `sentencepiece` have Linux
+     x86_64 wheels (style prompt), or skip the encoder and use the preset
+     style; `host.app` imports the audio modules at import time, while a
+     small standalone notebook loop over `RealtimeEngine` avoids PortAudio
+     entirely.
+  Check first: Linux import of `code/mrt3_torch` / `host/engine_rt.py`,
+  CUDA-graph capture there, prompt encoder on Linux, and a short render.
+  Verdict: theoretically possible and moderately straightforward for offline
+  accompaniment in Colab; a live real-time Colab session is not practical.
 
 ### Stage E - later model/host work (not blocking the app)
 

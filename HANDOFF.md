@@ -718,27 +718,18 @@ without switching. Quality mode stays marked experimental in the window
   Redirected stdout on this machine is cp1251 for device names: write results
   with `encoding="utf-8"` (`results_gui_stage_f_weights_folder.json` was
   resaved as UTF-8 after a cp1251 write).
-- **v0.2.1 (2026-12-22)**: version bumped to `0.2.1` (`host/config.py`,
-  `pyproject.toml`). Donations: `DONATE.md`, `.github/FUNDING.yml` (`custom`:
-  Boosty link), README "Donations" section, About dialog shows repo URL +
-  Boosty + BTC + ETH, new `Donate` button opens Boosty in the browser,
-  `_show_text` dialogs (About/Doctor) got a `Copy` button so wallet addresses
-  can be copied. README split per the user's request (2026-12-22): README now
-  only has the project description, short results, installation, GUI controls,
-  donations, links to the original
-  [magenta/magenta-realtime](https://github.com/magenta/magenta-realtime);
-  detailed measurements, Stage C/Stage F validation, buffer probes, probe/CLI
-  workflow and layout moved to `VALIDATION.md`. Author's donation details
-  ("for now, review later"): Boosty <https://boosty.to/neuronaut/donate>, BTC
-  (native SegWit) `bc1qvzrkj9zylr8exxy58twm7vjkytgk64kt0r84rj`, ETH/ERC-20
-  `0x4631389441E6cf71048bEFb28BB8D4EA92B1a955`. The ignored `dist/` portable
-  folder was built for 0.2.0 and must be rebuilt (`python -m host.portable`)
-  to show 0.2.1 / the new About text.
 - **Commit identity**: local repo config is `neuronauticus
   <371145225+neuronauticus@users.noreply.github.com>` since 2026-12-21.
-- **After v0.2.0 (requested 2026-12-21, planned in APP_PLAN "Planned after
-  v0.2.0")**: P1 prompt library/editor (saved prompts list in `prompts.json`,
-  add/rename/delete/apply); P2 VST3 feasibility (thin VST3 plugin + sidecar
-  Python/CUDA engine over shared memory, latency reported to host, 48 kHz
-  resampling; not started); P3 donations - **done 2026-12-22 (v0.2.1)**, see
-  the v0.2.1 bullet above.
+- **After v0.2.0 (requested 2026-12-21; P4 on 2026-12-22; planned in APP_PLAN
+  "Planned after v0.2.0")**: P1 prompt library/editor (saved prompts list in
+  `prompts.json`, add/rename/delete/apply); P2 VST3 feasibility (thin VST3
+  plugin + sidecar Python/CUDA engine over shared memory, latency reported to
+  host, 48 kHz resampling; not started); P3 donations - **done 2026-12-22
+  (v0.2.1)**, see the v0.2.1 bullet above; P4 Colab notebook (feasibility,
+  not started): the PyTorch/CUDA compute path is not Windows-specific, so an
+  offline/file-to-file accompaniment notebook is theoretically possible on
+  Colab's Linux (upload WAV -> render with prompt/role -> download), but not
+  live (no audio device in the VM, network latency); free T4 (sm_75) cannot
+  run the int4 op (`_weight_int4pack_mm` needs sm_80+) - bf16 fallback ~53
+  ms/frame or paid L4/A100; ephemeral sessions and newer Python; details in
+  APP_PLAN P4 / decision #16.

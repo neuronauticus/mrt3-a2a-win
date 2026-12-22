@@ -9,7 +9,7 @@ description = "Windows realtime accompaniment app for MRT3 (Magenta RT 3 PyTorch
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
-authors = [{ name = "neuronauticus" }]
+authors = [{ name = "neuronauticus", email = "371145225+neuronauticus@users.noreply.github.com" }]
 # Pinned to the set validated on the RTX 4060 Ti 16 GB host.
 # torch is resolved from the PyTorch cu130 index (see requirements-cu130.txt,
 # which install.cmd passes to pip).
