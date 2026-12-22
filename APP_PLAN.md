@@ -22,7 +22,7 @@ transfer is not tested yet. Details in Stage C / Stage F below and
 ## 1. Target for v0.1
 
 A local, self-contained Windows desktop app (working name "MRT3 A2A", repo
-`mrt3-a2a-win`, planned home `github.com/neuronauticus/mrt3-a2a-win`) for one
+`mrt3-a2a-win`, home `github.com/neuronauticus/mrt3-a2a-win`) for one
 use case: connect a microphone, hear the accompaniment. No launcher ecosystem:
 the build is installed on its own or runs from a portable folder.
 

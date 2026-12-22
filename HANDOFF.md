@@ -745,6 +745,8 @@ without switching. Quality mode stays marked experimental in the window
   Redirected stdout on this machine is cp1251 for device names: write results
   with `encoding="utf-8"` (`results_gui_stage_f_weights_folder.json` was
   resaved as UTF-8 after a cp1251 write).
+- **Commit identity**: local repo config is `neuronauticus
+  <371145225+neuronauticus@users.noreply.github.com>` since 2026-12-21.
 - **After v0.2.0 (requested 2026-12-21, planned in APP_PLAN "Planned after
   v0.2.0")**: P1 prompt library/editor (saved prompts list in `prompts.json`,
   add/rename/delete/apply); P2 VST3 feasibility (thin VST3 plugin + sidecar
