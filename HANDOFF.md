@@ -773,6 +773,16 @@ without switching. Quality mode stays marked experimental in the window
   `Copyright 2026 neuronauticus`, `pyproject.toml` author is `neuronauticus
   <371145225+neuronauticus@users.noreply.github.com>`. Docs, logs and results
   JSON use `%USERPROFILE%\...` for the local user folder.
+- **Launchers on this machine (2026-12-27)**: the validated environment is
+  `%USERPROFILE%\Documents\Default Project\mrt3-probe-cu130\.venv`
+  (torch 2.14.1+cu130, torchao, sounddevice, ai-edge-litert). The repo's old
+  `.venv` (torch 2.11.0+cu128, no torchao/sounddevice/ai-edge-litert) is stale:
+  `findpy.cmd` picks `.venv-cu130` first, then `.venv`, so running a launcher
+  with only `.venv` present fails the doctor checks. `.venv-cu130` inside the
+  repo is a directory junction to the validated env (gitignored), so
+  `doctor.cmd` reports READY and `start.cmd` uses the right runtime. If the
+  junction is missing: `cmd /c mklink /J .venv-cu130 ..\mrt3-probe-cu130\.venv`
+  (or run `install.cmd` to build a fresh `.venv-cu130`).
 - **Commit identity**: local repo config is `neuronauticus
   <371145225+neuronauticus@users.noreply.github.com>` since 2026-12-21.
 - **After v0.2.0 (requested 2026-12-21; P4 on 2026-12-22; planned in APP_PLAN
