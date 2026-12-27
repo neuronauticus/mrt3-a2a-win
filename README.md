@@ -1,4 +1,5 @@
 # MRT3 A2A on Windows
+![GUI screenshot](assets/GUI.png)
 
 Real-time audio-to-audio accompaniment for Windows: play or sing into a
 microphone and Magenta RealTime 3 adds the accompaniment (bass, drums and other
